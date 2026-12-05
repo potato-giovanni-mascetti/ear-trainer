@@ -4,3 +4,6 @@
 [submodule "external/fluidsynth"]
 	path = external/fluidsynth
 	url = https://github.com/FluidSynth/fluidsynth.git
+[submodule "external/glfw"]
+	path = external/glfw
+	url = https://github.com/glfw/glfw.git
