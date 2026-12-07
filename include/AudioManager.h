@@ -5,7 +5,9 @@
 
 class AudioManager {
 public:
-    AudioManager();
+
+    static AudioManager* CreateAudioManager();
+   
     ~AudioManager();
 
     // Owns raw FluidSynth handles: copying would delete them twice.
@@ -18,9 +20,12 @@ public:
     void playMajorChord(int note);
 
 private:
-    fluid_settings_t*     settings  = nullptr;
-    fluid_synth_t*        synth     = nullptr;
-    fluid_audio_driver_t* driver    = nullptr;
-    fluid_sequencer_t*    seq       = nullptr;
-    fluid_seq_id_t        synthDest = -1;
+
+    AudioManager(fluid_settings_t* settings, fluid_synth_t* synth, fluid_audio_driver_t* driver, fluid_sequencer_t* seq, fluid_seq_id_t dest);
+
+    fluid_settings_t*     m_settings  = nullptr;
+    fluid_synth_t*        m_synth     = nullptr;
+    fluid_audio_driver_t* m_driver    = nullptr;
+    fluid_sequencer_t*    m_seq       = nullptr;
+    fluid_seq_id_t        m_synthDest = -1;
 };
