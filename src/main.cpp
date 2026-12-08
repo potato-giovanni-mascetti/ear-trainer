@@ -1,6 +1,7 @@
 ﻿#include <string>
 #include <array>
 #include <stdio.h>
+#include <filesystem>
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -8,10 +9,11 @@
 #include <GLFW/glfw3.h> 
 
 #include "AudioManager.h"
+#include "IntervalGameManager.h"
+
+#include "App.h"
 
 
-std::array<std::string, 7> note_names = { "C", "D", "E", "F", "G", "A", "B"};
-std::array<int, 7> midi_values = { 60,  62,  64,  65,  67,  69,  71 };
 
 const char* WINDOW_TITLE = "Ear Trainer";
 
@@ -21,10 +23,14 @@ static void glfw_error_callback(int error, const char* description)
 }
 
 
+
+
 int main(int, char**)
 {
-    AudioManager audio = AudioManager();
 
+    App app;
+    app.onStartup();
+    
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit())
         return 1;
@@ -72,19 +78,7 @@ int main(int, char**)
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::Begin("Ear Trainer");
-
-        ImGui::Text("This is the start of something amazing");
-
-        for (int i = 0; i < note_names.size(); i++) {
-            std::string chord_button = "Play " + note_names[i] + " chord";
-            if (ImGui::Button(chord_button.c_str())) {
-                audio.playMajorChord(midi_values[i]);
-            }
-
-        }
-
-        ImGui::End();
+        app.onUpdate();
             
         ImGui::Render();
         int display_w, display_h;
@@ -96,6 +90,8 @@ int main(int, char**)
 
         glfwSwapBuffers(window);
     }
+
+    app.onShutdown();
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
