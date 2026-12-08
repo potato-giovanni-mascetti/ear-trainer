@@ -5,9 +5,9 @@
 #include "imgui_impl_opengl3.h"
 #include <GLFW/glfw3.h> 
 
-void App::onStartup() {
+void App::onStartup(const std::filesystem::path& asset_dir) {
 	
-	this->m_audio_manager = AudioManager::CreateAudioManager();
+	this->m_audio_manager = AudioManager::CreateAudioManager(asset_dir);
 	if (this->m_audio_manager == nullptr) {
 		
         m_open_bad_audio_modal = true;

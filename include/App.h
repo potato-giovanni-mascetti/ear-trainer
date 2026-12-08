@@ -1,3 +1,7 @@
+#pragma once
+
+#include <filesystem>
+
 #include "AudioManager.h"
 #include "IntervalGameManager.h"
 
@@ -5,7 +9,8 @@ class App {
 
 public:
 
-	void onStartup();
+	// asset_dir: folder holding the runtime assets (soundfonts/ etc.).
+	void onStartup(const std::filesystem::path& asset_dir);
 	void onUpdate();
 	void onShutdown();
 
