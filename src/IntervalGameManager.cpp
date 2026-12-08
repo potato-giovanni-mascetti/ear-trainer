@@ -1,4 +1,6 @@
 #include <random>
+#include <cstring>
+#include <iostream>
 
 #include "IntervalGameManager.h"
 
@@ -46,7 +48,11 @@ IntervalGameManager::IntervalGameManager(AudioManager* audio) {
 
 void IntervalGameManager::onUpdate() {
 
-    ImGui::Begin("Interval Selection");
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->WorkPos);
+    ImGui::SetNextWindowSize(viewport->WorkSize);
+
+    ImGui::Begin("Interval Selection", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
     switch (this->m_state) {
 
     case GameState::On_Select_Game_Options:
@@ -84,11 +90,16 @@ void IntervalGameManager::displayGameOptions() {
     }
 
     static int num_questions_display_val = 10;
-    ImGui::InputInt("number of questions", &num_questions_display_val);
+    ImGui::TextUnformatted("Number of questions");
+    ImGui::SetNextItemWidth(500.0f);
+    ImGui::InputInt("##number of questions", &num_questions_display_val);
+    if (num_questions_display_val < 1)
+        num_questions_display_val = 1;
 
+
+    bool no_intervals_selected = !isAnyIntervalSelected() || (num_questions_display_val <= 0);
    
-    ImGui::BeginDisabled(!isAnyIntervalSelected() || (num_questions_display_val <= 0));
-
+    ImGui::BeginDisabled(no_intervals_selected);
     if (ImGui::Button("Start")) {
 
         this->m_total_questions = num_questions_display_val;
@@ -105,6 +116,9 @@ void IntervalGameManager::displayGameOptions() {
     }
 
     ImGui::EndDisabled();
+
+    if(no_intervals_selected)
+        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "Must select at least one interval");
 }
 
 
@@ -115,6 +129,7 @@ void IntervalGameManager::displayInGame() {
     if (ImGui::Button("Play Again")) {
         playNoteForCurrentQuestion();
     }
+    ImGui::NewLine();
 
     for (int i = 0; i < this->m_allowed_intervals.size(); i++) {
 
@@ -128,6 +143,10 @@ void IntervalGameManager::displayInGame() {
             if (current_question.m_correct_interval == this->m_allowed_intervals[i]) {
                 //correct guess - check if game is done
                 if (this->m_current_question_index + 1 >= this->m_total_questions) {
+
+                    // increment since game finished window uses m_current_question_index
+                    // as the number of questions answered (needed when user stops game early)
+                    this->m_current_question_index += 1;
 
                     calculateGameStats();
                     this->m_state = IntervalGameManager::GameState::On_Finished_Game;
@@ -144,6 +163,12 @@ void IntervalGameManager::displayInGame() {
             }
         }
         ImGui::EndDisabled();
+    }
+    
+    ImGui::NewLine();
+    if (ImGui::Button("Done")) {
+        calculateGameStats();
+        this->m_state = IntervalGameManager::GameState::On_Finished_Game;
     }
 }
 
@@ -169,7 +194,9 @@ void IntervalGameManager::generateGameData() {
 
 void IntervalGameManager::displayFinishGame() {
 
-    ImGui::Text("%d out of %d correct!", this->m_stats.total_correct, this->m_total_questions);
+    
+    // use m_current_question_index in case the user stops game early
+    ImGui::Text("%d out of %d correct!", this->m_stats.total_correct, this->m_current_question_index);
 
     if (ImGui::Button("restart")) {
 
@@ -191,6 +218,11 @@ void IntervalGameManager::goToNextQuestion() {
 
 void IntervalGameManager::playNoteForCurrentQuestion() {
 
+    if (this->m_audio == nullptr) {
+        std::cerr << "Can't play note - m_audio is null" << std::endl;
+        return;
+    }
+
     int lower_note = this->m_questions[this->m_current_question_index].starting_midi_note;
     int upper_note = lower_note + this->m_questions[this->m_current_question_index].m_correct_interval;
 
@@ -205,7 +237,8 @@ void IntervalGameManager::resetGame() {
     this->m_current_question_index = -1;
     this->m_total_questions = -1;
 
-    memset(this->allowed_intervals, false, sizeof(bool) * 13);
+    // don't clear selected intervals between games
+    //memset(this->allowed_intervals, false, sizeof(bool) * 13);
     
     m_allowed_intervals.clear();
 
@@ -219,7 +252,9 @@ void IntervalGameManager::resetGame() {
 
 void IntervalGameManager::calculateGameStats() {
     int correct = 0;
-    for (int j = 0; j < this->m_questions.size(); j++) {
+    
+    //stop at current question index since user might stop game before total number of questions
+    for (int j = 0; j < this->m_current_question_index; j++) {
         if (this->m_questions[j].m_wrong_guesses.empty())
             correct++;
     }

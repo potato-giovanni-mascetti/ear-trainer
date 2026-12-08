@@ -1,12 +1,15 @@
 #pragma once
 
+#include <filesystem>
+
 #include <fluidsynth.h>
 
 
 class AudioManager {
 public:
 
-    static AudioManager* CreateAudioManager();
+    // asset_dir: folder holding soundfonts/ (normally the executable's folder).
+    static AudioManager* CreateAudioManager(const std::filesystem::path& asset_dir);
    
     ~AudioManager();
 
