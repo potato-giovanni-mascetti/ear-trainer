@@ -65,6 +65,19 @@ int main(int argc, char** argv)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
 
+    // Choose the default font ourselves instead of letting ImGui pick one on the
+    // first frame: ImGui asserts if its pick would differ on the second frame,
+    // which happens on Wayland, where the window's scale is only known after the
+    // first frame is drawn. Same rule as ImGui's AddFontDefault() (the pixel
+    // font only when text is small), except that on Wayland the scale can't be
+    // known here (main_scale is always 1 there), so use the vector font, which
+    // looks right at any scale.
+    ImGuiIO& io = ImGui::GetIO();
+    if (13.0f * main_scale >= 15.0f || glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
+        io.Fonts->AddFontDefaultVector();
+    else
+        io.Fonts->AddFontDefaultBitmap();
+
     ImGuiStyle& style = ImGui::GetStyle();
     ImGui::StyleColorsDark();
    

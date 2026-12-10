@@ -1,8 +1,143 @@
 #include "AudioManager.h"
 
-#include <filesystem>
+#include <algorithm>
 #include <iostream>
 #include <string>
+#include <vector>
+
+// Set by CMake from the EARTRAINER_EMBED_SOUNDFONT option.
+#ifndef EARTRAINER_EMBED_SOUNDFONT
+#define EARTRAINER_EMBED_SOUNDFONT 0
+#endif
+
+#if EARTRAINER_EMBED_SOUNDFONT
+#include "EmbeddedSoundFont.h"
+
+#include <cstdio>
+#include <cstring>
+
+namespace {
+
+// FluidSynth loads SoundFonts through file callbacks (open/read/seek/tell/close).
+// These serve the SoundFont embedded in the exe instead of a file on disk:
+// opening the name below returns a cursor into the embedded bytes.
+constexpr const char* EMBEDDED_SOUNDFONT_NAME = "embedded:GeneralUser.sf2";
+
+struct MemoryFile {
+    const unsigned char* data;
+    fluid_long_long_t size;
+    fluid_long_long_t pos;
+};
+
+void* memOpen(const char* filename)
+{
+    if (filename == nullptr || std::strcmp(filename, EMBEDDED_SOUNDFONT_NAME) != 0)
+        return nullptr;
+    std::span<const unsigned char> sf = getEmbeddedSoundFont();
+    if (sf.empty())
+        return nullptr;
+    return new MemoryFile{ sf.data(), static_cast<fluid_long_long_t>(sf.size()), 0 };
+}
+
+int memRead(void* buf, fluid_long_long_t count, void* handle)
+{
+    auto* f = static_cast<MemoryFile*>(handle);
+    if (count < 0 || count > f->size - f->pos)
+        return FLUID_FAILED;
+    std::memcpy(buf, f->data + f->pos, static_cast<size_t>(count));
+    f->pos += count;
+    return FLUID_OK;
+}
+
+int memSeek(void* handle, fluid_long_long_t offset, int origin)
+{
+    auto* f = static_cast<MemoryFile*>(handle);
+    fluid_long_long_t base;
+    switch (origin) {
+    case SEEK_SET: base = 0; break;
+    case SEEK_CUR: base = f->pos; break;
+    case SEEK_END: base = f->size; break;
+    default: return FLUID_FAILED;
+    }
+    fluid_long_long_t target = base + offset;
+    if (target < 0 || target > f->size)
+        return FLUID_FAILED;
+    f->pos = target;
+    return FLUID_OK;
+}
+
+fluid_long_long_t memTell(void* handle)
+{
+    return static_cast<MemoryFile*>(handle)->pos;
+}
+
+int memClose(void* handle)
+{
+    delete static_cast<MemoryFile*>(handle);
+    return FLUID_OK;
+}
+
+} 
+#endif // EARTRAINER_EMBED_SOUNDFONT
+
+
+namespace {
+
+// Starts audio output, trying each compiled-in FluidSynth driver until one
+// works. On Linux, PulseAudio goes first: desktops (including PipeWire ones)
+// and WSLg provide it, while FluidSynth's own default there, ALSA, often has
+// no device (always under WSL) or is held by the sound server. Elsewhere the
+// platform default goes first.
+fluid_audio_driver_t* createAudioDriver(fluid_settings_t* settings, fluid_synth_t* synth)
+{
+    char* def = nullptr;
+    fluid_settings_dupstr(settings, "audio.driver", &def);
+    const std::string defaultName = def ? def : "";
+    fluid_free(def);
+
+    std::vector<std::string> available;
+    fluid_settings_foreach_option(settings, "audio.driver", &available,
+        [](void* data, const char*, const char* option) {
+            static_cast<std::vector<std::string>*>(data)->push_back(option);
+        });
+
+    std::vector<std::string> order;
+#if defined(__linux__)
+    order.push_back("pulseaudio");
+#endif
+    order.push_back(defaultName);
+    order.insert(order.end(), available.begin(), available.end());
+
+    int defaultPeriodSize = 0;
+    fluid_settings_getint_default(settings, "audio.period-size", &defaultPeriodSize);
+
+    std::vector<std::string> tried;
+    for (const std::string& name : order) {
+        // Skip duplicates, drivers not built in, and "file" (writes a .wav
+        // instead of playing).
+        if (name.empty() || name == "file"
+            || std::find(tried.begin(), tried.end(), name) != tried.end()
+            || std::find(available.begin(), available.end(), name) == available.end())
+            continue;
+        tried.push_back(name);
+
+        fluid_settings_setstr(settings, "audio.driver", name.c_str());
+        // FluidSynth's PulseAudio driver asks the server to buffer just one
+        // period, and the Linux default period is 64 frames (~1.5 ms): far too
+        // little, so playback keeps running dry and sounds choppy, worst under
+        // WSLg, whose audio goes over RDP. Give it ~46 ms instead. Other
+        // drivers keep the default (ALSA buffers 16 periods, so a big period
+        // there would add a lot of latency).
+        fluid_settings_setint(settings, "audio.period-size",
+                              name == "pulseaudio" ? 2048 : defaultPeriodSize);
+        if (fluid_audio_driver_t* driver = new_fluid_audio_driver(settings, synth))
+            return driver;
+        std::cerr << "Audio driver '" << name << "' failed, trying the next one\n";
+    }
+    return nullptr;
+}
+
+} 
 
 
 AudioManager::AudioManager(fluid_settings_t* settings, fluid_synth_t* synth, fluid_audio_driver_t* driver, fluid_sequencer_t* seq, fluid_seq_id_t dest)
@@ -41,8 +176,6 @@ void AudioManager::playMajorChord(int note) {
 
 AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asset_dir) {
 
-
-
     fluid_settings_t* settings = new_fluid_settings();
     if (settings == nullptr) {
         return nullptr;
@@ -54,8 +187,26 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
         return nullptr;
     }
 
+#if EARTRAINER_EMBED_SOUNDFONT
+    (void)asset_dir; // unused: the SoundFont is inside the exe
+
+    // A SoundFont loader that reads from the embedded bytes. The synth takes
+    // ownership of it, and tries it before its default (file) loader.
+    fluid_sfloader_t* loader = new_fluid_defsfloader(settings);
+    if (loader == nullptr) {
+        delete_fluid_synth(synth);
+        delete_fluid_settings(settings);
+        return nullptr;
+    }
+    fluid_sfloader_set_callbacks(loader, memOpen, memRead, memSeek, memTell, memClose);
+    fluid_synth_add_sfloader(synth, loader);
+
+    const std::string sf_path = EMBEDDED_SOUNDFONT_NAME;
+#else
+    // FluidSynth expects a UTF-8 path.
     auto s = (asset_dir / "soundfonts" / "GeneralUser.sf2").u8string();
-    auto sf_path = std::string(s.begin(), s.end());
+    const std::string sf_path(s.begin(), s.end());
+#endif
 
     if (fluid_synth_sfload(synth, sf_path.c_str(), 1) == FLUID_FAILED) {
         std::cerr << "Failed to load SoundFont: " << sf_path << "\n";
@@ -63,16 +214,16 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
         delete_fluid_settings(settings);
         return nullptr;
     }
-        
+
 
     //Acoustic Grand Piano
     fluid_synth_program_change(synth, 0, 0);
 
-    fluid_audio_driver_t*  driver = new_fluid_audio_driver(settings, synth);
+    fluid_audio_driver_t*  driver = createAudioDriver(settings, synth);
     if (!driver) {
         std::cerr << "Failed to initialize audio driver\n";
-        delete_fluid_settings(settings);
         delete_fluid_synth(synth);
+        delete_fluid_settings(settings);
         return nullptr;
     }
 

@@ -1,0 +1,5 @@
+// Template for CMake's configure_file(): edit this file, not the generated
+// EmbeddedSoundFont.rc in the build folder. Embeds the SoundFont in the exe
+// as an RCDATA resource, read back by getEmbeddedSoundFont() in
+// src/EmbeddedSoundFont.cpp.
+GENERALUSER_SF2 RCDATA "@EARTRAINER_SOUNDFONT@"
