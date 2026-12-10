@@ -1,0 +1,63 @@
+name: Build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.config }} / embed=${{ matrix.embed }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Let every combination finish, so one failure doesn't hide others.
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        config: [Debug, Release]
+        # SoundFont embedded in the exe (the default): .rc on Windows,
+        # .incbin on Linux.
+        embed: ["ON"]
+        include:
+          # Also check the load-from-disk path once per platform.
+          - os: windows-latest
+            config: Release
+            embed: "OFF"
+          - os: ubuntu-latest
+            config: Release
+            embed: "OFF"
+
+    steps:
+      - name: Check out code (with submodules)
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config xorg-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libgl-dev \
+            libasound2-dev libpulse-dev
+
+      # Visual Studio is a multi-config generator: the config is picked at
+      # build time with --config.
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: >
+          cmake -S . -B build-ci -A x64
+          -DEARTRAINER_EMBED_SOUNDFONT=${{ matrix.embed }}
+
+      # Makefiles are single-config: the build type is picked at configure time.
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          cmake -S . -B build-ci
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DEARTRAINER_EMBED_SOUNDFONT=${{ matrix.embed }}
+
+      - name: Build
+        run: cmake --build build-ci --config ${{ matrix.config }} --parallel

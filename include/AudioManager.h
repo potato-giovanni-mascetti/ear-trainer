@@ -9,6 +9,7 @@ class AudioManager {
 public:
 
     // asset_dir: folder holding soundfonts/ (normally the executable's folder).
+    // Ignored when the SoundFont is embedded (CMake option EARTRAINER_EMBED_SOUNDFONT).
     static AudioManager* CreateAudioManager(const std::filesystem::path& asset_dir);
    
     ~AudioManager();
