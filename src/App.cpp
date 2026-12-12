@@ -13,7 +13,29 @@ void App::onStartup(const std::filesystem::path& asset_dir) {
         m_open_bad_audio_modal = true;
 	}
 
-    this->m_interval_game = new IntervalGameManager(m_audio_manager);
+   
+    this->m_interval_game = new IntervalGame(m_audio_manager);
+    this->m_note_game = new NoteGame(m_audio_manager);
+    this->m_chord_game = new ChordGame(m_audio_manager);
+
+    this->m_current_game = this->m_interval_game;
+}
+
+void App::displayMenuBar() {
+
+    if (ImGui::BeginMainMenuBar()) {
+        if (ImGui::BeginMenu("Game")) {
+            // Each game keeps its own state, so switching back resumes it.
+            if (ImGui::MenuItem("Interval Game", nullptr, m_current_game == m_interval_game))
+                m_current_game = m_interval_game;
+            if (ImGui::MenuItem("Note Game", nullptr, m_current_game == m_note_game))
+                m_current_game = m_note_game;
+            if (ImGui::MenuItem("Chord Game", nullptr, m_current_game == m_chord_game))
+                m_current_game = m_chord_game;
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+    }
 }
 
 void App::onUpdate() {
@@ -36,7 +58,13 @@ void App::onUpdate() {
         ImGui::EndPopup();
     }
 
-    this->m_interval_game->onUpdate();
+    
+
+    displayMenuBar();
+
+    // The game window fills the viewport's work area, which is the space
+    // below the menu bar.
+    this->m_current_game->onUpdate();
 
 
 }

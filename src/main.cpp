@@ -9,7 +9,6 @@
 #include <GLFW/glfw3.h> 
 
 #include "AudioManager.h"
-#include "IntervalGameManager.h"
 
 #include "App.h"
 

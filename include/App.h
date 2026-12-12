@@ -3,7 +3,9 @@
 #include <filesystem>
 
 #include "AudioManager.h"
-#include "IntervalGameManager.h"
+#include "games/IntervalGame.h"
+#include "games/NoteGame.h"
+#include "games/ChordGame.h"
 
 class App {
 
@@ -19,6 +21,14 @@ private:
 	bool m_open_bad_audio_modal = false;
 	bool is_open = true;
 	AudioManager* m_audio_manager;
-	IntervalGameManager* m_interval_game;
 	
+
+	IntervalGame* m_interval_game;
+	NoteGame* m_note_game;
+	ChordGame* m_chord_game;
+
+	QuizGame* m_current_game = nullptr;
+
+	void displayMenuBar();
+
 };
