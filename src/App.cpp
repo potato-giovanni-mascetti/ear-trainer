@@ -5,6 +5,8 @@
 #include "imgui_impl_opengl3.h"
 #include <GLFW/glfw3.h> 
 
+#include "settings/AudioSettings.h"
+
 void App::onStartup(const std::filesystem::path& asset_dir) {
 	
 	this->m_audio_manager = AudioManager::CreateAudioManager(asset_dir);
@@ -12,26 +14,25 @@ void App::onStartup(const std::filesystem::path& asset_dir) {
 		
         m_open_bad_audio_modal = true;
 	}
-
-   
-    this->m_interval_game = new IntervalGame(m_audio_manager);
-    this->m_note_game = new NoteGame(m_audio_manager);
-    this->m_chord_game = new ChordGame(m_audio_manager);
-
-    this->m_current_game = this->m_interval_game;
 }
 
 void App::displayMenuBar() {
-
+    
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Game")) {
             // Each game keeps its own state, so switching back resumes it.
-            if (ImGui::MenuItem("Interval Game", nullptr, m_current_game == m_interval_game))
-                m_current_game = m_interval_game;
-            if (ImGui::MenuItem("Note Game", nullptr, m_current_game == m_note_game))
-                m_current_game = m_note_game;
-            if (ImGui::MenuItem("Chord Game", nullptr, m_current_game == m_chord_game))
-                m_current_game = m_chord_game;
+            if (ImGui::MenuItem("Interval Game", nullptr))
+                this->m_main_window_manager.switchTo<IntervalGame>(this->m_audio_manager);
+            if (ImGui::MenuItem("Note Game", nullptr))
+                this->m_main_window_manager.switchTo<NoteGame>(this->m_audio_manager);
+            if (ImGui::MenuItem("Chord Game", nullptr))
+                this->m_main_window_manager.switchTo<ChordGame>(this->m_audio_manager);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Options")) {
+            if (ImGui::MenuItem("Sound", nullptr, m_display_audio)) {
+                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager);
+            }
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
@@ -58,13 +59,11 @@ void App::onUpdate() {
         ImGui::EndPopup();
     }
 
-    
-
     displayMenuBar();
 
     // The game window fills the viewport's work area, which is the space
     // below the menu bar.
-    this->m_current_game->onUpdate();
+    this->m_main_window_manager.render();
 
 
 }

@@ -14,7 +14,7 @@
 
 
 
-const char* WINDOW_TITLE = "Ear Trainer";
+const char* WINDOW_TITLE = "Ear Trainer v0.2.0-beta";
 
 // Folder containing the executable, worked out from argv[0] so it is
 // cross-platform. Must run before anything changes the working directory,

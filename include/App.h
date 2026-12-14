@@ -20,14 +20,15 @@ public:
 private:
 	bool m_open_bad_audio_modal = false;
 	bool is_open = true;
+
 	AudioManager* m_audio_manager;
+
+	MainWindowManager m_main_window_manager;
 	
 
-	IntervalGame* m_interval_game;
-	NoteGame* m_note_game;
-	ChordGame* m_chord_game;
+	
 
-	QuizGame* m_current_game = nullptr;
+	bool m_display_audio = false;
 
 	void displayMenuBar();
 

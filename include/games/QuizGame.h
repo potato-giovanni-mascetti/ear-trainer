@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "AudioManager.h"
+#include "EarTrainerWindow.h"
 
 
 
@@ -20,7 +21,7 @@ struct QuizQuestion {
 };
 
 
-class QuizGame {
+class QuizGame : public EarTrainerWindow {
 
 public:
 
@@ -32,6 +33,9 @@ public:
 
 	//called every frame
 	void onUpdate();
+
+	// EarTrainerWindow: every quiz game draws itself the same way.
+	void onWindowUpdate() override { onUpdate(); }
 
 private:
 

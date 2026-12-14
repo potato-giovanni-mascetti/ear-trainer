@@ -1,8 +1,15 @@
 #pragma once
 
 #include <filesystem>
-
+#include <vector>
 #include <fluidsynth.h>
+
+#include "EarTrainerWindow.h"
+
+struct Sound {
+    std::string name;
+    int program_num;
+};
 
 
 class AudioManager {
@@ -23,7 +30,37 @@ public:
 
     void playMajorChord(int note);
 
+    
+
+    std::vector<Sound>& getSounds() {
+        return this->m_sounds;
+    }
+
+    int getCurrentSoundIndex() {
+        return this->m_cur_sound_index;
+    }
+
+    //returns index of the prev sound
+    int setSound(int sound_index) {
+        int old = this->m_cur_sound_index;
+
+       
+       fluid_synth_program_change(this->m_synth, 0, this->m_sounds[sound_index].program_num);
+
+       this->m_cur_sound_index = sound_index;
+
+        return old;
+    }
+
+
+
+
+    // Plays a short scale with the given sound, without changing the current
+    // one. Returns immediately: the notes play in the background.
+    void testSound(int sound_index);
 private:
+
+    static constexpr int TEST_CHANNEL = 1;
 
     AudioManager(fluid_settings_t* settings, fluid_synth_t* synth, fluid_audio_driver_t* driver, fluid_sequencer_t* seq, fluid_seq_id_t dest);
 
@@ -32,4 +69,9 @@ private:
     fluid_audio_driver_t* m_driver    = nullptr;
     fluid_sequencer_t*    m_seq       = nullptr;
     fluid_seq_id_t        m_synthDest = -1;
+    fluid_seq_id_t        m_testSource = -1;
+
+
+    std::vector<Sound> m_sounds;
+    int m_cur_sound_index;
 };
