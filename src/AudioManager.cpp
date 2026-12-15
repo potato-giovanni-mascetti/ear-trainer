@@ -5,6 +5,12 @@
 #include <string>
 #include <vector>
 
+
+
+#include <chrono>
+#include <iostream>
+#include <thread>
+
 // Set by CMake from the EARTRAINER_EMBED_SOUNDFONT option.
 #ifndef EARTRAINER_EMBED_SOUNDFONT
 #define EARTRAINER_EMBED_SOUNDFONT 0
@@ -147,6 +153,10 @@ AudioManager::AudioManager(fluid_settings_t* settings, fluid_synth_t* synth, flu
     this->m_driver = driver;
     this->m_seq = seq;
     this->m_synthDest = dest;
+    this->m_cur_sound_index = 0;
+
+   
+    this->m_testSource = fluid_sequencer_register_client(seq, "testSound", nullptr, nullptr);
 }
 
 AudioManager::~AudioManager()
@@ -208,11 +218,28 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
     const std::string sf_path(s.begin(), s.end());
 #endif
 
-    if (fluid_synth_sfload(synth, sf_path.c_str(), 1) == FLUID_FAILED) {
+    int sfont_id = fluid_synth_sfload(synth, sf_path.c_str(), 1);
+    if (sfont_id == FLUID_FAILED) {
         std::cerr << "Failed to load SoundFont: " << sf_path << "\n";
         delete_fluid_synth(synth);
         delete_fluid_settings(settings);
         return nullptr;
+    }
+
+
+    fluid_sfont_t* sfont = fluid_synth_get_sfont_by_id(synth, sfont_id);
+
+    fluid_sfont_iteration_start(sfont);
+
+    std::vector<Sound> names;
+
+    fluid_preset_t* preset = nullptr;
+    while ((preset = fluid_sfont_iteration_next(sfont)) != nullptr) {
+        
+        Sound s;
+        s.name = fluid_preset_get_name(preset);
+        s.program_num = fluid_preset_get_num(preset);
+        names.push_back(s);
     }
 
 
@@ -230,5 +257,36 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
     fluid_sequencer_t*  seq = new_fluid_sequencer2(0);
     fluid_seq_id_t  synthDest = fluid_sequencer_register_fluidsynth(seq, synth);
 
-    return new AudioManager(settings, synth, driver, seq, synthDest);
+    AudioManager* am = new AudioManager(settings, synth, driver, seq, synthDest);
+    am->m_sounds = names;
+    return am;
 }
+
+
+void AudioManager::testSound(int sound_index) {
+    const int scale_notes[] = { 60, 62, 64, 65, 67, 65, 64, 62, 60 };
+    const float bpm = 180;
+    const unsigned int beat_ms = static_cast<unsigned int>(60000.0f / bpm);
+    const unsigned int gate_ms = beat_ms * 9 / 10; // Hold 90% of the beat for slight separation
+
+    // Stop a test that is still playing, so clicking Test again restarts it.
+    fluid_sequencer_remove_events(this->m_seq, this->m_testSource, -1, -1);
+    fluid_synth_all_notes_off(this->m_synth, TEST_CHANNEL);
+
+    // The test plays on its own channel, so the current instrument (channel 0)
+    // never changes.
+    fluid_synth_program_change(this->m_synth, TEST_CHANNEL, this->m_sounds[sound_index].program_num);
+
+    // Schedule every note now; the sequencer plays them on time in the
+    // background (its clock is in ms), so this returns immediately.
+    const unsigned int start = fluid_sequencer_get_tick(this->m_seq);
+    fluid_event_t* ev = new_fluid_event();
+    fluid_event_set_source(ev, this->m_testSource);
+    fluid_event_set_dest(ev, this->m_synthDest);
+    for (int i = 0; i < std::size(scale_notes); i++) {
+        fluid_event_note(ev, TEST_CHANNEL, scale_notes[i], 120, gate_ms);
+        fluid_sequencer_send_at(this->m_seq, ev, start + i * beat_ms, 1);
+    }
+    delete_fluid_event(ev);
+}
+

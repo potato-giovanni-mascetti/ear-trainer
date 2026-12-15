@@ -1,0 +1,16 @@
+#pragma once
+
+#include <string>
+
+#include "AudioManager.h"
+#include "games/QuizGame.h"
+
+
+class NoteGame : public QuizGame {
+
+public:
+
+	NoteGame(AudioManager* audio);
+
+	QuizQuestion* generateQuestion(std::string option, int root_midi) const override;
+};
