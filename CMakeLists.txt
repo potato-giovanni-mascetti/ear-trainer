@@ -4,7 +4,7 @@
 #   src/       - application sources (.cpp)
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
-#   external/  - git submodules (glfw, imgui, fluidsynth)
+#   external/  - git submodules (glfw, imgui, fluidsynth, spdlog)
 #
 cmake_minimum_required(VERSION 3.13)
 
@@ -106,6 +106,11 @@ foreach(fs_target libfluidsynth-OBJ fluid_limiter_impl-OBJ libfluidsynth)
     target_compile_definitions(${fs_target} PRIVATE $<$<CONFIG:Debug>:DEBUG>)
   endif()
 endforeach()
+
+# --- spdlog (git submodule in external/spdlog) ---
+# Built as a static library (faster to compile than header-only), using its
+# bundled copy of fmt. Examples, tests and install rules are off by default.
+add_subdirectory(external/spdlog EXCLUDE_FROM_ALL)
 
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
