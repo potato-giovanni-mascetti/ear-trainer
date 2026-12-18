@@ -4,7 +4,8 @@
 #   src/       - application sources (.cpp)
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
-#   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp)
+#   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
+#                nlohmann/json)
 #
 cmake_minimum_required(VERSION 3.13)
 
@@ -126,6 +127,12 @@ set(SQLITECPP_INSTALL         OFF CACHE BOOL "" FORCE)
 set(SQLITECPP_INCLUDE_SCRIPT  OFF CACHE BOOL "" FORCE)
 add_subdirectory(external/sqlite EXCLUDE_FROM_ALL)
 
+# --- nlohmann/json (git submodule in external/json) ---
+# Header-only JSON library (an INTERFACE target, so nothing is compiled).
+# Its tests and install rules are already off when it isn't the top-level
+# project.
+add_subdirectory(external/json EXCLUDE_FROM_ALL)
+
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
 # CONFIGURE_DEPENDS makes the build re-check the globs, so newly added
@@ -180,7 +187,8 @@ target_compile_definitions(EarTrainer PRIVATE
 )
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp)
+target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
+  nlohmann_json::nlohmann_json)
 set_target_properties(EarTrainer PROPERTIES
   CXX_STANDARD 20
   CXX_STANDARD_REQUIRED ON

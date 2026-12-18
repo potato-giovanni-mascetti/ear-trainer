@@ -13,3 +13,6 @@
 [submodule "external/sqlite"]
 	path = external/sqlite
 	url = https://github.com/SRombauts/SQLiteCpp.git
+[submodule "external/json"]
+	path = external/json
+	url = https://github.com/nlohmann/json.git
