@@ -4,7 +4,7 @@
 #   src/       - application sources (.cpp)
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
-#   external/  - git submodules (glfw, imgui, fluidsynth, spdlog)
+#   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp)
 #
 cmake_minimum_required(VERSION 3.13)
 
@@ -112,6 +112,20 @@ endforeach()
 # bundled copy of fmt. Examples, tests and install rules are off by default.
 add_subdirectory(external/spdlog EXCLUDE_FROM_ALL)
 
+
+# --- SQLiteCpp (git submodule in external/sqlite) ---
+# C++ wrapper around SQLite. Builds the SQLite copy it bundles
+# (external/sqlite/sqlite3), so no system SQLite is needed. Static, like the
+# other libraries (BUILD_SHARED_LIBS is OFF above). Turn off its lint and
+# static-analysis steps (they'd need Python and cppcheck at build time) and
+# its install rules.
+set(SQLITECPP_INTERNAL_SQLITE ON  CACHE BOOL "" FORCE)
+set(SQLITECPP_RUN_CPPLINT     OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_RUN_CPPCHECK    OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_INSTALL         OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_INCLUDE_SCRIPT  OFF CACHE BOOL "" FORCE)
+add_subdirectory(external/sqlite EXCLUDE_FROM_ALL)
+
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
 # CONFIGURE_DEPENDS makes the build re-check the globs, so newly added
@@ -166,7 +180,7 @@ target_compile_definitions(EarTrainer PRIVATE
 )
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth)
+target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp)
 set_target_properties(EarTrainer PROPERTIES
   CXX_STANDARD 20
   CXX_STANDARD_REQUIRED ON
