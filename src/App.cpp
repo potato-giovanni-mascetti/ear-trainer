@@ -6,6 +6,9 @@
 #include <GLFW/glfw3.h> 
 
 #include "settings/AudioSettings.h"
+#include "Paths.h"
+
+#include <spdlog/spdlog.h>
 
 void App::onStartup(const std::filesystem::path& asset_dir) {
 	
@@ -14,8 +17,28 @@ void App::onStartup(const std::filesystem::path& asset_dir) {
 		
         m_open_bad_audio_modal = true;
 	}
+
+    m_settings.load(Paths::settingsDir() / "settings.json");
+    applySavedSettings();
 }
 
+void App::applySavedSettings() {
+    const UserSettings::Audio& audio = m_settings.get().audio;
+
+    if (m_audio_manager && !audio.instrument_name.empty()) {
+        const int idx = m_audio_manager->findSoundIndex(audio.instrument_name, audio.instrument_program);
+        if (idx >= 0) {
+            m_audio_manager->setSound(idx);
+            spdlog::info("restored instrument \"{}\"", m_audio_manager->getSounds()[idx].name);
+        }
+        else {
+            // E.g. a different SoundFont. Keep the saved choice in the file
+            // in case that SoundFont comes back; just use the default now.
+            spdlog::warn("saved instrument \"{}\" (program {}) not found, using the default",
+                         audio.instrument_name, audio.instrument_program);
+        }
+    }
+}
 void App::displayMenuBar() {
     
     if (ImGui::BeginMainMenuBar()) {
@@ -31,7 +54,7 @@ void App::displayMenuBar() {
         }
         if (ImGui::BeginMenu("Options")) {
             if (ImGui::MenuItem("Sound", nullptr, m_display_audio)) {
-                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager);
+                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager, &this->m_settings);
             }
             ImGui::EndMenu();
         }

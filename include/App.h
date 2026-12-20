@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include "AudioManager.h"
+#include "SettingsStore.h"
 #include "games/IntervalGame.h"
 #include "games/NoteGame.h"
 #include "games/ChordGame.h"
@@ -23,6 +24,8 @@ private:
 
 	AudioManager* m_audio_manager;
 
+	SettingsStore m_settings;
+	void applySavedSettings();
 	MainWindowManager m_main_window_manager;
 	
 
