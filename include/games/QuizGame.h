@@ -4,10 +4,11 @@
 #include <string>
 #include <random>
 #include <memory>
+#include <chrono>
 
 #include "AudioManager.h"
 #include "EarTrainerWindow.h"
-
+#include "ResultsStore.h"
 
 
 struct QuizQuestion {
@@ -25,16 +26,17 @@ class QuizGame : public EarTrainerWindow {
 
 public:
 
-	QuizGame(AudioManager* audio, const char* const* options, int options_count);
+	// game_id: names the game in saved results ("interval", "note", ...); keep
+	// it stable, past sessions are stored under it.
+	QuizGame(AudioManager* audio, ResultsStore* results, const char* game_id,
+	         const char* const* options, int options_count);
 
 
 	virtual QuizQuestion* generateQuestion(std::string option, int root_midi) const = 0;
 
 
-	//called every frame
 	void onUpdate();
 
-	// EarTrainerWindow: every quiz game draws itself the same way.
 	void onWindowUpdate() override { onUpdate(); }
 
 private:
@@ -51,6 +53,10 @@ private:
 	void displayFinishGame();
 
 	void goToNextQuestion();
+
+	void finishGame(bool completed);
+
+	void recordFirstGuess(const std::string& guess);
 
 	bool isEveryOptionSelected();
 	bool isAnyOptionSelected();
@@ -87,7 +93,17 @@ private:
 
 	AudioManager* m_audio;
 
-	// Picks each question's answer from the options selected for the game.
+	ResultsStore* m_results;
+	const char* m_game_id;
+
+	std::chrono::system_clock::time_point m_session_started_at;
+
+	std::chrono::steady_clock::time_point m_question_started_at;
+
+	bool m_current_question_recorded = false;
+
+	std::vector<QuizAnswer> m_answers;
+
 	std::mt19937 m_rng;
 
 	// For each option (indexed like m_options): questions asked since it was
