@@ -11,9 +11,15 @@ namespace Paths {
 	// Folder name used inside each OS location.
 	inline constexpr const char* APP_DIR_NAME = "EarTrainer";
 
+	// Web build: folder in Emscripten's virtual file system that is saved in
+	// the browser's IndexedDB (mounted and synced by web/persist.js). The
+	// settings, data and log folders below are all inside it there.
+	inline constexpr const char* WEB_PERSISTENT_DIR = "/persistent";
+
 	// Folder containing the running executable.
 	//   Windows: GetModuleFileNameW
 	//   Linux:   /proc/self/exe
+	//   Web:     / (the SoundFont is preloaded at /soundfonts)
 	// Falls back to the working directory if the OS can't tell.
 	std::filesystem::path executableDir();
 

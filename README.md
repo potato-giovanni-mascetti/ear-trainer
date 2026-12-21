@@ -88,6 +88,59 @@ PipeWire ones, and WSLg), with ALSA as a fallback. If CMake warns that it found
 neither, install `libasound2-dev` and `libpulse-dev`, delete the build folder
 and configure again.
 
+## Building for the web (WebAssembly)
+
+EarTrainer also runs in a browser, built with [Emscripten](https://emscripten.org).
+The build makes `EarTrainer.html`, `.js`, `.wasm` and `.data` (the SoundFont)
+in `build-web/`.
+
+### 1. Install the Emscripten SDK (once)
+
+```
+git clone https://github.com/emscripten-core/emsdk.git C:\emsdk
+cd C:\emsdk
+emsdk install latest
+emsdk activate latest
+```
+
+(`.\emsdk` in PowerShell, `./emsdk` on Linux.) Don't skip `activate`: without
+it the compiler isn't set up. It needs about 4 GB of disk space.
+
+### 2. Build
+
+In a **Developer Command Prompt for VS 2026** (it has Ninja on the PATH; the
+Visual Studio generator can't build WebAssembly), from the repository root:
+
+```
+C:\emsdk\emsdk_env.bat
+emcmake cmake -S . -B build-web -G Ninja
+cmake --build build-web --parallel
+```
+
+`emsdk_env.bat` puts Emscripten on the PATH for that terminal only, so run it
+in each new terminal. On Linux, use `source ./emsdk_env.sh` and leave out
+`-G Ninja`. The web build is Release by default: unoptimized WebAssembly is
+too slow for clean sound.
+
+### 3. Run it
+
+Browsers don't run WebAssembly from `file://` URLs, so double-clicking
+`EarTrainer.html` doesn't work: the page has to come from a web server. From
+the repository root:
+
+```
+python -m http.server -d build-web 8080
+```
+
+Then open <http://localhost:8080/EarTrainer.html>. Stop the server with
+Ctrl+C.
+
+- Browsers keep sound off until you interact with the page: click anywhere
+  (opening a menu is enough) before the first note.
+- Settings and game history are saved in the browser's storage (IndexedDB)
+  for that site, so they survive reloads but not clearing site data.
+- To publish it, put the four files on any static web host.
+
 ## The SoundFont: embedded or loaded at runtime
 
 By default the SoundFont (`assets/soundfonts/GeneralUser.sf2`) is built into
@@ -104,4 +157,5 @@ cmake ... -DEARTRAINER_EMBED_SOUNDFONT=OFF
 ```
 
 The SoundFont is then copied to `soundfonts/` next to the executable after each
-build. Either way, its licence is copied to `soundfonts/LICENSE.txt`.
+build. (The web build always works this way: the SoundFont is downloaded as
+`EarTrainer.data`.) Either way, its licence is copied to `soundfonts/LICENSE.txt`.

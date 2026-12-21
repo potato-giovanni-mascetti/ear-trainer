@@ -6,6 +6,10 @@
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
 #   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
 #                nlohmann/json)
+#   web/       - page template and script for the WebAssembly build
+#
+# WebAssembly: configure with Emscripten's emcmake (see README.md):
+#   emcmake cmake -S . -B build-web && cmake --build build-web
 #
 cmake_minimum_required(VERSION 3.13)
 
@@ -20,17 +24,39 @@ project(EarTrainer LANGUAGES C CXX)
 # Single-config generators (Makefiles/Ninja, the default on Linux) build with
 # no optimization and no debug info when no build type is given; default to
 # Debug, like Visual Studio. Pass -DCMAKE_BUILD_TYPE=Release for a release build.
+# The web build defaults to Release instead: unoptimized WebAssembly is too
+# slow for FluidSynth to keep up, so the sound breaks up.
 get_property(EARTRAINER_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if (NOT EARTRAINER_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+  if (EMSCRIPTEN)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+  else()
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+  endif()
 endif()
 
-# --- GLFW (git submodule in external/glfw), built from source ---
+if (EMSCRIPTEN)
+  # Emscripten builds C++ with exception catching off by default (a throw
+  # aborts), but SQLiteCpp and nlohmann/json report errors with exceptions
+  # that the app catches. Must apply to every library, so set it here.
+  add_compile_options(-fexceptions)
+  add_link_options(-fexceptions)
+endif()
+
+# --- GLFW ---
+# Desktop: the git submodule in external/glfw, built from source.
+# Web: Emscripten's own GLFW implementation (on top of the HTML canvas),
+# behind a target of the same name so the rest of this file doesn't change.
+if (EMSCRIPTEN)
+  add_library(glfw INTERFACE)
+  target_link_options(glfw INTERFACE -sUSE_GLFW=3)
+else()
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_DOCS     OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL        OFF CACHE BOOL "" FORCE)
 add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
+endif()
 
 # --- Dear ImGui (git submodule in external/imgui) ---
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
@@ -51,9 +77,15 @@ target_include_directories(imgui PUBLIC
   ${IMGUI_DIR}/backends
 )
 # The glfw target brings its own include directory along with it.
-# OpenGL::GL is opengl32 on Windows and libGL on Linux.
-find_package(OpenGL REQUIRED)
-target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+# OpenGL::GL is opengl32 on Windows and libGL on Linux. In the browser it's
+# WebGL 2, which ImGui's OpenGL3 backend uses as OpenGL ES 3.0.
+if (EMSCRIPTEN)
+  target_link_libraries(imgui PUBLIC glfw)
+  target_link_options(imgui PUBLIC -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2)
+else()
+  find_package(OpenGL REQUIRED)
+  target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+endif()
 
 # --- FluidSynth (git submodule in external/fluidsynth) ---
 # Build it as a static library, using C++11 threads instead of glib.
@@ -65,6 +97,7 @@ set(osal "cpp11" CACHE STRING "" FORCE)
 #   Windows: the OS's built-in audio (DirectSound/WASAPI/WaveOut), always there.
 #   Linux:   ALSA and PulseAudio (which also covers PipeWire systems and WSLg),
 #            each used if its development package is installed.
+#   Web:     none; src/AudioManager.cpp plays the synth through Web Audio.
 foreach(opt
     enable-jack enable-pipewire enable-sdl3 enable-portaudio
     enable-libsndfile enable-readline enable-dbus enable-ladspa enable-midishare
@@ -72,6 +105,9 @@ foreach(opt
   set(${opt} OFF CACHE BOOL "" FORCE)
 endforeach()
 if (WIN32)
+  set(enable-pulseaudio OFF CACHE BOOL "" FORCE)
+elseif (EMSCRIPTEN)
+  set(enable-alsa       OFF CACHE BOOL "" FORCE)
   set(enable-pulseaudio OFF CACHE BOOL "" FORCE)
 else()
   set(enable-alsa       ON CACHE BOOL "" FORCE)
@@ -86,7 +122,7 @@ add_subdirectory(external/fluidsynth EXCLUDE_FROM_ALL)
 
 # On Linux, FluidSynth silently builds without a backend whose development
 # package is missing; with neither, the app would run but play no sound.
-if (UNIX AND NOT APPLE)
+if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
   get_directory_property(EARTRAINER_HAVE_ALSA  DIRECTORY external/fluidsynth DEFINITION ALSA_SUPPORT)
   get_directory_property(EARTRAINER_HAVE_PULSE DIRECTORY external/fluidsynth DEFINITION PULSE_SUPPORT)
   if (NOT EARTRAINER_HAVE_ALSA AND NOT EARTRAINER_HAVE_PULSE)
@@ -153,6 +189,13 @@ file(GLOB_RECURSE EARTRAINER_SOURCES CONFIGURE_DEPENDS
 # Choose at configure time, e.g. cmake -S . -B build -DEARTRAINER_EMBED_SOUNDFONT=OFF
 option(EARTRAINER_EMBED_SOUNDFONT "Embed the SoundFont in the executable" ON)
 
+# Web: the SoundFont is downloaded next to the code instead (EarTrainer.data,
+# see the link options below), which the browser can cache separately.
+if (EMSCRIPTEN AND EARTRAINER_EMBED_SOUNDFONT)
+  message(STATUS "Web build: the SoundFont is preloaded from EarTrainer.data, not embedded")
+  set(EARTRAINER_EMBED_SOUNDFONT OFF CACHE BOOL "Embed the SoundFont in the executable" FORCE)
+endif()
+
 set(EARTRAINER_SOUNDFONT ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser.sf2)
 set(EARTRAINER_EXTRA_SOURCES "")
 
@@ -202,13 +245,36 @@ set_target_properties(EarTrainer PROPERTIES
   VS_DEBUGGER_WORKING_DIRECTORY $<TARGET_FILE_DIR:EarTrainer>
 )
 
+# --- Web build: page, SoundFont and saved data ---
+# Produces EarTrainer.html (the page, from web/shell.html), EarTrainer.js,
+# EarTrainer.wasm and EarTrainer.data (the SoundFont, at /soundfonts in the
+# virtual file system, where Paths::executableDir() "/" leads AudioManager).
+if (EMSCRIPTEN)
+  set(EARTRAINER_WEB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/web)
+  set_target_properties(EarTrainer PROPERTIES SUFFIX ".html")
+  target_link_options(EarTrainer PRIVATE
+    -sALLOW_MEMORY_GROWTH=1
+    # FluidSynth and ImGui need more than Emscripten's default 64 KB stack.
+    -sSTACK_SIZE=1048576
+    # IndexedDB-backed folder for settings and history (web/persist.js).
+    -lidbfs.js
+    "SHELL:--preload-file ${EARTRAINER_SOUNDFONT}@/soundfonts/GeneralUser.sf2"
+    "SHELL:--pre-js ${EARTRAINER_WEB_DIR}/persist.js"
+    "SHELL:--shell-file ${EARTRAINER_WEB_DIR}/shell.html"
+  )
+  # Relink when these change.
+  set_property(TARGET EarTrainer APPEND PROPERTY LINK_DEPENDS
+    ${EARTRAINER_SOUNDFONT} ${EARTRAINER_WEB_DIR}/persist.js ${EARTRAINER_WEB_DIR}/shell.html)
+endif()
+
 # Make EarTrainer the startup project in generated Visual Studio solutions.
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT EarTrainer)
 
 # Copy what the exe needs at runtime next to it after each build, so relative
 # paths work when running from Visual Studio.
-if (EARTRAINER_EMBED_SOUNDFONT)
-  # The SoundFont is inside the exe; only its licence still ships alongside it.
+if (EARTRAINER_EMBED_SOUNDFONT OR EMSCRIPTEN)
+  # The SoundFont is inside the exe (or, on the web, in EarTrainer.data); only
+  # its licence still ships alongside it.
   add_custom_command(TARGET EarTrainer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:EarTrainer>/soundfonts
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

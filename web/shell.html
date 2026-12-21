@@ -1,0 +1,81 @@
+<!doctype html>
+<!--
+  Page template for the web build (passed to the linker with --shell-file, see
+  CMakeLists.txt). Emscripten replaces {{{ SCRIPT }}} with the script that
+  loads EarTrainer.js/.wasm/.data.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Ear Trainer</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #1e1e1e;
+      color: #ddd;
+      font-family: system-ui, sans-serif;
+    }
+    /* The app fills the browser window; ImGui's GLFW backend keeps the
+       canvas's pixel size equal to this CSS size. */
+    #canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      border: 0;
+      outline: none;
+    }
+    #status {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="status">Loading…</div>
+
+  <script>
+    var statusElement = document.getElementById('status');
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      print: function (text) { console.log(text); },
+      printErr: function (text) { console.error(text); },
+      // Download progress of the SoundFont (EarTrainer.data) and the code.
+      setStatus: function (text) {
+        statusElement.textContent = text;
+        statusElement.style.display = text ? 'flex' : 'none';
+      },
+      onAbort: function () {
+        Module.setStatus('Something went wrong. See the browser console for details.');
+      },
+    };
+    // Keyboard input goes to the canvas once it has focus.
+    Module.canvas.addEventListener('mousedown', function () { Module.canvas.focus(); });
+
+    // Opened straight from disk: browsers won't load the .wasm and .data
+    // files from file:// URLs, so loading would fail with console errors.
+    // Say what to do instead.
+    if (location.protocol === 'file:') {
+      Module.setStatus = function () {};
+      statusElement.innerHTML =
+        '<div style="max-width:34rem;line-height:1.5;padding:1rem">' +
+        '<b>This page must be opened through a web server, not as a file.</b><br>' +
+        'From the folder holding EarTrainer.html, run:<br>' +
+        '<code>python -m http.server 8080</code><br>' +
+        'then open <code>http://localhost:8080/EarTrainer.html</code></div>';
+      statusElement.style.display = 'flex';
+    }
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

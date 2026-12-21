@@ -15,6 +15,10 @@
 #include "App.h"
 #include "Paths.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 
 
 const char* WINDOW_TITLE = "Ear Trainer v0.3.0-beta";
@@ -24,20 +28,68 @@ static void glfw_error_callback(int error, const char* description)
     fprintf(stderr, "GLFW Error %d: %s\n", error, description);
 }
 
+namespace {
 
+// What each frame needs. Not on main()'s stack: in the web build main()
+// returns into the browser's event loop (see emscripten_set_main_loop below)
+// and its locals are gone, while frames keep being drawn.
+struct MainLoop {
+    GLFWwindow* window = nullptr;
+    App app;
+    ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+};
+
+MainLoop* g_loop = nullptr;
+
+// One frame: input, UI, draw.
+void drawFrame()
+{
+    GLFWwindow* window = g_loop->window;
+
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+
+    g_loop->app.onUpdate();
+
+    ImGui::Render();
+    int display_w, display_h;
+    glfwGetFramebufferSize(window, &display_w, &display_h);
+    glViewport(0, 0, display_w, display_h);
+    const ImVec4& c = g_loop->clear_color;
+    glClearColor(c.x * c.w, c.y * c.w, c.z * c.w, c.w);
+    glClear(GL_COLOR_BUFFER_BIT);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+    glfwSwapBuffers(window);
+}
+
+#ifdef __EMSCRIPTEN__
+// Called by the browser once per display refresh.
+void webFrame()
+{
+    glfwPollEvents();
+    drawFrame();
+}
+#endif
+
+}
 
 
 int main(int argc, char** argv)
 {
     spdlog::info("EarTrainer v0.3.0-beta");
 
-    App app;
+    g_loop = new MainLoop();
+    App& app = g_loop->app;
     app.onStartup(Paths::executableDir());
     
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit())
         return 1;
 
+    // OpenGL 3.0 on the desktop; in the browser, the same hints give WebGL 2
+    // (OpenGL ES 3.0), which ImGui's OpenGL3 backend also supports.
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
@@ -45,9 +97,12 @@ int main(int argc, char** argv)
     GLFWwindow* window = glfwCreateWindow((int)(600 * main_scale), (int)(500 * main_scale), WINDOW_TITLE, nullptr, nullptr);
     if (window == nullptr)
         return 1;
+    g_loop->window = window;
 
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(1); 
+#ifndef __EMSCRIPTEN__
+    glfwSwapInterval(1); // the browser already syncs frames to the display
+#endif
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -58,9 +113,15 @@ int main(int argc, char** argv)
     // first frame is drawn. Same rule as ImGui's AddFontDefault() (the pixel
     // font only when text is small), except that on Wayland the scale can't be
     // known here (main_scale is always 1 there), so use the vector font, which
-    // looks right at any scale.
+    // looks right at any scale. The browser zooms the page, so use the vector
+    // font there too.
     ImGuiIO& io = ImGui::GetIO();
-    if (13.0f * main_scale >= 15.0f || glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
+#ifdef __EMSCRIPTEN__
+    const bool vector_font = true;
+#else
+    const bool vector_font = 13.0f * main_scale >= 15.0f || glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
+#endif
+    if (vector_font)
         io.Fonts->AddFontDefaultVector();
     else
         io.Fonts->AddFontDefaultBitmap();
@@ -76,11 +137,20 @@ int main(int argc, char** argv)
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
 
-    ImGui_ImplOpenGL3_Init(nullptr);
-  
-    ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+#ifdef __EMSCRIPTEN__
+    // Keep the canvas the size the page gives it (the whole browser window,
+    // see web/shell.html), following resizes.
+    ImGui_ImplGlfw_InstallEmscriptenCallbacks(window, "#canvas");
+#endif
 
-  
+    ImGui_ImplOpenGL3_Init(nullptr);
+
+#ifdef __EMSCRIPTEN__
+    // The browser drives the frames. main() returns here and the page keeps
+    // running; there is no shutdown (closing the tab ends everything).
+    emscripten_set_main_loop(webFrame, 0, false);
+    return 0;
+#else
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
@@ -90,21 +160,7 @@ int main(int argc, char** argv)
             continue;
         }
 
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplGlfw_NewFrame();
-        ImGui::NewFrame();
-
-        app.onUpdate();
-            
-        ImGui::Render();
-        int display_w, display_h;
-        glfwGetFramebufferSize(window, &display_w, &display_h);
-        glViewport(0, 0, display_w, display_h);
-        glClearColor(clear_color.x * clear_color.w, clear_color.y * clear_color.w, clear_color.z * clear_color.w, clear_color.w);
-        glClear(GL_COLOR_BUFFER_BIT);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
-        glfwSwapBuffers(window);
+        drawFrame();
     }
 
     app.onShutdown();
@@ -116,6 +172,7 @@ int main(int argc, char** argv)
     glfwDestroyWindow(window);
     glfwTerminate();
 
- 
+    delete g_loop;
     return 0;
+#endif
 }
