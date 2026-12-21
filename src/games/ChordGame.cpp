@@ -33,7 +33,7 @@ struct ChordQuestion : public QuizQuestion {
 	}
 };
 
-ChordGame::ChordGame(AudioManager* audio) : QuizGame(audio, chord_qualities, 4){
+ChordGame::ChordGame(AudioManager* audio, ResultsStore* results) : QuizGame(audio, results, GameIds::CHORD, chord_qualities, 4){
 
 }
 

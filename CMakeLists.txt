@@ -4,7 +4,8 @@
 #   src/       - application sources (.cpp)
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
-#   external/  - git submodules (glfw, imgui, fluidsynth)
+#   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
+#                nlohmann/json)
 #
 cmake_minimum_required(VERSION 3.13)
 
@@ -107,6 +108,31 @@ foreach(fs_target libfluidsynth-OBJ fluid_limiter_impl-OBJ libfluidsynth)
   endif()
 endforeach()
 
+# --- spdlog (git submodule in external/spdlog) ---
+# Built as a static library (faster to compile than header-only), using its
+# bundled copy of fmt. Examples, tests and install rules are off by default.
+add_subdirectory(external/spdlog EXCLUDE_FROM_ALL)
+
+
+# --- SQLiteCpp (git submodule in external/sqlite) ---
+# C++ wrapper around SQLite. Builds the SQLite copy it bundles
+# (external/sqlite/sqlite3), so no system SQLite is needed. Static, like the
+# other libraries (BUILD_SHARED_LIBS is OFF above). Turn off its lint and
+# static-analysis steps (they'd need Python and cppcheck at build time) and
+# its install rules.
+set(SQLITECPP_INTERNAL_SQLITE ON  CACHE BOOL "" FORCE)
+set(SQLITECPP_RUN_CPPLINT     OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_RUN_CPPCHECK    OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_INSTALL         OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_INCLUDE_SCRIPT  OFF CACHE BOOL "" FORCE)
+add_subdirectory(external/sqlite EXCLUDE_FROM_ALL)
+
+# --- nlohmann/json (git submodule in external/json) ---
+# Header-only JSON library (an INTERFACE target, so nothing is compiled).
+# Its tests and install rules are already off when it isn't the top-level
+# project.
+add_subdirectory(external/json EXCLUDE_FROM_ALL)
+
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
 # CONFIGURE_DEPENDS makes the build re-check the globs, so newly added
@@ -158,10 +184,17 @@ target_compile_definitions(EarTrainer PRIVATE
   EARTRAINER_EMBED_SOUNDFONT=$<BOOL:${EARTRAINER_EMBED_SOUNDFONT}>
   # Used by .incbin (GCC/Clang) in src/EmbeddedSoundFont.cpp.
   EARTRAINER_SOUNDFONT_PATH="${EARTRAINER_SOUNDFONT}"
+  # Developer tools (Tools menu, Database Viewer): Debug builds only.
+  EARTRAINER_DEV_TOOLS=$<CONFIG:Debug>
 )
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth)
+target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
+  nlohmann_json::nlohmann_json)
+if (WIN32)
+  # shell32: SHGetKnownFolderPath, ole32: CoTaskMemFree (used by src/Paths.cpp).
+  target_link_libraries(EarTrainer PRIVATE shell32 ole32)
+endif()
 set_target_properties(EarTrainer PROPERTIES
   CXX_STANDARD 20
   CXX_STANDARD_REQUIRED ON

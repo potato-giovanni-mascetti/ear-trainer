@@ -263,6 +263,17 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
 }
 
 
+int AudioManager::findSoundIndex(const std::string& name, int program_num) const {
+    for (int i = 0; i < (int)m_sounds.size(); i++)
+        if (m_sounds[i].name == name)
+            return i;
+    if (program_num >= 0)
+        for (int i = 0; i < (int)m_sounds.size(); i++)
+            if (m_sounds[i].program_num == program_num)
+                return i;
+    return -1;
+}
+
 void AudioManager::testSound(int sound_index) {
     const int scale_notes[] = { 60, 62, 64, 65, 67, 65, 64, 62, 60 };
     const float bpm = 180;

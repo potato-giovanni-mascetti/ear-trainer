@@ -33,7 +33,7 @@ struct NoteQuestion : public QuizQuestion {
 };
 
 
-NoteGame::NoteGame(AudioManager* audio) : QuizGame(audio, notes, 12) {
+NoteGame::NoteGame(AudioManager* audio, ResultsStore* results) : QuizGame(audio, results, GameIds::NOTE, notes, 12) {
 
 }
 

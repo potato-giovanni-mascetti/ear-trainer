@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 #include <vector>
 #include <fluidsynth.h>
 
@@ -40,6 +41,11 @@ public:
         return this->m_cur_sound_index;
     }
 
+    // Index of the sound with this name, else (if program >= 0) the first
+    // with this program number; -1 if neither is found. For restoring a
+    // saved instrument (see UserSettings::Audio).
+    int findSoundIndex(const std::string& name, int program) const;
+
     //returns index of the prev sound
     int setSound(int sound_index) {
         int old = this->m_cur_sound_index;
@@ -51,7 +57,6 @@ public:
 
         return old;
     }
-
 
 
 

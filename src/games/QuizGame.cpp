@@ -8,7 +8,8 @@
 #include <algorithm>
 
 
-QuizGame::QuizGame(AudioManager* audio, const char* const* options, int cnt)
+QuizGame::QuizGame(AudioManager* audio, ResultsStore* results, const char* game_id,
+                   const char* const* options, int cnt)
     : m_rng(std::random_device{}())
 {
 
@@ -17,6 +18,8 @@ QuizGame::QuizGame(AudioManager* audio, const char* const* options, int cnt)
     this->m_options = options;
 
     this->m_audio = audio;
+    this->m_results = results;
+    this->m_game_id = game_id;
 
     this->m_num_options_for_game = cnt;
     this->m_option_selected_for_game = new bool[m_num_options_for_game];
@@ -43,7 +46,9 @@ void QuizGame::onUpdate() {
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
 
-    ImGui::Begin("Interval Selection", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+    ImGui::Begin("Interval Selection", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse
+        // Full-screen background: clicking it mustn't cover floating tool windows.
+        | ImGuiWindowFlags_NoBringToFrontOnFocus);
     switch (this->m_state) {
 
     case GameState::On_Select_Game_Options:
@@ -118,8 +123,9 @@ void QuizGame::displayGameOptions() {
                 this->m_allowed_options.push_back(i);
         }
 
-        
+
         this->m_state = GameState::On_In_Game;
+        this->m_session_started_at = std::chrono::system_clock::now();
 
         goToNextQuestion();
     }
@@ -149,24 +155,21 @@ void QuizGame::displayInGame() {
         ImGui::BeginDisabled(!temp);
         if (ImGui::Button(m_options[this->m_allowed_options[i]])) {
 
-          
+            recordFirstGuess(m_options[this->m_allowed_options[i]]);
+
             if (this->m_current_question->m_correct_answer == m_options[this->m_allowed_options[i]]) {
 
-                // Only counts if right on the first try.
                 if (!this->m_current_question_had_wrong_guess)
                     this->m_total_question_correct += 1;
-                //correct guess - check if game is done
                 if (this->m_current_question_num >= this->m_total_questions) {
 
-                    
-                    this->m_state = GameState::On_Finished_Game;
+                    finishGame(true);
                 }
                 else {
                     goToNextQuestion();
                 }
             }
             else {
-                //wrong guess
                 m_user_allowed_to_guess_option[m_allowed_options[i]] = false;
                 this->m_current_question_had_wrong_guess = true;
 
@@ -177,11 +180,47 @@ void QuizGame::displayInGame() {
 
     ImGui::NewLine();
     if (ImGui::Button("Done")) {
-        
-        this->m_state = GameState::On_Finished_Game;
+
+        finishGame(false);
     }
 }
 
+
+void QuizGame::recordFirstGuess(const std::string& guess) {
+
+    if (this->m_current_question_recorded)
+        return;
+    this->m_current_question_recorded = true;
+
+    const auto elapsed = std::chrono::steady_clock::now() - this->m_question_started_at;
+
+    QuizAnswer a;
+    a.question_num = this->m_current_question_num;
+    a.correct_answer = this->m_current_question->m_correct_answer;
+    a.first_guess = guess;
+    a.correct = (guess == a.correct_answer);
+    a.notes = this->m_current_question->playQuestion();
+    a.response_ms = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+    this->m_answers.push_back(std::move(a));
+}
+
+
+void QuizGame::finishGame(bool completed) {
+
+    if (this->m_results != nullptr && !this->m_answers.empty()) {
+        QuizSession s;
+        s.game = this->m_game_id;
+        s.started_at = this->m_session_started_at;
+        s.ended_at = std::chrono::system_clock::now();
+        s.completed = completed;
+        s.questions_planned = this->m_total_questions;
+        s.answers = this->m_answers;
+        this->m_results->saveQuizSession(s);
+    }
+
+    this->m_state = GameState::On_Finished_Game;
+}
 
 
 void QuizGame::displayFinishGame() {
@@ -238,10 +277,12 @@ void QuizGame::goToNextQuestion() {
     this->m_current_question.reset(generateQuestion(this->m_options[option], root_midi));
     playNotes(this->m_current_question->playQuestion());
 
-    
-    
+
     memset(m_user_allowed_to_guess_option, true, sizeof(bool) * this->m_num_options_for_game);
     this->m_current_question_had_wrong_guess = false;
+
+    this->m_current_question_recorded = false;
+    this->m_question_started_at = std::chrono::steady_clock::now();
 }
 
 
@@ -259,10 +300,11 @@ void QuizGame::resetGame() {
 
     m_allowed_options.clear();
 
-    // Free the last question of the finished game.
+    m_answers.clear();
+    m_current_question_recorded = false;
+
     m_current_question.reset();
 
-    // Every option starts equally likely.
     m_questions_since_asked.assign(this->m_num_options_for_game, 0);
 
     memset(this->m_option_selected_for_game, true, sizeof(bool) * this->m_num_options_for_game);

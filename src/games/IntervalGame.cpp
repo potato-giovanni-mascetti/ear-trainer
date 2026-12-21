@@ -44,7 +44,7 @@ QuizQuestion* IntervalGame::generateQuestion(std::string option, int root_midi) 
     return q;
 }
 
-IntervalGame::IntervalGame(AudioManager* audio)
-    : QuizGame(audio, intervals, 13)
+IntervalGame::IntervalGame(AudioManager* audio, ResultsStore* results)
+    : QuizGame(audio, results, GameIds::INTERVAL, intervals, 13)
 {
 }
