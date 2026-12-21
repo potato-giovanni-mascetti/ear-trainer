@@ -184,6 +184,8 @@ target_compile_definitions(EarTrainer PRIVATE
   EARTRAINER_EMBED_SOUNDFONT=$<BOOL:${EARTRAINER_EMBED_SOUNDFONT}>
   # Used by .incbin (GCC/Clang) in src/EmbeddedSoundFont.cpp.
   EARTRAINER_SOUNDFONT_PATH="${EARTRAINER_SOUNDFONT}"
+  # Developer tools (Tools menu, Database Viewer): Debug builds only.
+  EARTRAINER_DEV_TOOLS=$<CONFIG:Debug>
 )
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

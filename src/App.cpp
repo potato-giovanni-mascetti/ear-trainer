@@ -7,6 +7,7 @@
 
 #include "settings/AudioSettings.h"
 #include "Paths.h"
+#include "stats/StatsScreen.h"
 #if EARTRAINER_DEV_TOOLS
 #include "DatabaseViewer.h"
 #endif
@@ -82,6 +83,15 @@ void App::displayMenuBar() {
             if (ImGui::MenuItem("Delete All Saved Data...", nullptr, false, results() != nullptr)) {
                 m_open_delete_data_modal = true;
             }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Stats")) {
+            if (ImGui::MenuItem("Intervals", nullptr))
+                this->m_main_window_manager.switchTo<IntervalStatsScreen>(results());
+            if (ImGui::MenuItem("Notes", nullptr))
+                this->m_main_window_manager.switchTo<NoteStatsScreen>(results());
+            if (ImGui::MenuItem("Chords", nullptr))
+                this->m_main_window_manager.switchTo<ChordStatsScreen>(results());
             ImGui::EndMenu();
         }
 #if EARTRAINER_DEV_TOOLS

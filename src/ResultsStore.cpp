@@ -193,6 +193,66 @@ void ResultsStore::migrate()
 }
 
 
+GameStats ResultsStore::gameStats(std::string_view game)
+{
+	GameStats stats;
+	const std::string game_id(game);
+
+	{
+		SQLite::Statement q(m_db,
+			"SELECT COUNT(*) FROM sessions WHERE game = ?");
+		q.bind(1, game_id);
+		if (q.executeStep())
+			stats.sessions = q.getColumn(0).getInt();
+	}
+
+	{
+		SQLite::Statement q(m_db, R"sql(
+			SELECT a.correct_answer, COUNT(*), SUM(a.correct), AVG(a.response_ms)
+			FROM answers a JOIN sessions s ON s.id = a.session_id
+			WHERE s.game = ?
+			GROUP BY a.correct_answer
+			ORDER BY CAST(SUM(a.correct) AS REAL) / COUNT(*) DESC, COUNT(*) DESC, a.correct_answer
+		)sql");
+		q.bind(1, game_id);
+		while (q.executeStep()) {
+			AnswerStats a;
+			a.answer = q.getColumn(0).getString();
+			a.asked = q.getColumn(1).getInt();
+			a.correct = q.getColumn(2).getInt();
+			a.avg_response_ms = q.getColumn(3).getDouble();
+			stats.answered += a.asked;
+			stats.correct += a.correct;
+			stats.per_answer.push_back(std::move(a));
+		}
+	}
+
+	// ORDER BY n DESC matters: the loop below keeps only the first row per answer.
+	{
+		SQLite::Statement q(m_db, R"sql(
+			SELECT a.correct_answer, a.first_guess, COUNT(*) AS n
+			FROM answers a JOIN sessions s ON s.id = a.session_id
+			WHERE s.game = ? AND a.correct = 0
+			GROUP BY a.correct_answer, a.first_guess
+			ORDER BY a.correct_answer, n DESC, a.first_guess
+		)sql");
+		q.bind(1, game_id);
+		while (q.executeStep()) {
+			const std::string answer = q.getColumn(0).getString();
+			for (AnswerStats& a : stats.per_answer) {
+				if (a.answer == answer && a.most_confused_with.empty()) {
+					a.most_confused_with = q.getColumn(1).getString();
+					a.confused_count = q.getColumn(2).getInt();
+					break;
+				}
+			}
+		}
+	}
+
+	return stats;
+}
+
+
 int ResultsStore::sessionCount()
 {
 	try {

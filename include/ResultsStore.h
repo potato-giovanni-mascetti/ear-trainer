@@ -37,6 +37,24 @@ struct QuizSession {
 	std::vector<QuizAnswer> answers;
 };
 
+struct AnswerStats {
+	std::string answer;
+	int asked = 0;
+	int correct = 0;
+	double avg_response_ms = 0;
+	std::string most_confused_with;
+	int confused_count = 0;
+
+	double fractionCorrect() const { return asked > 0 ? static_cast<double>(correct) / asked : 0.0; }
+};
+
+struct GameStats {
+	int sessions = 0;
+	int answered = 0;
+	int correct = 0;
+	std::vector<AnswerStats> per_answer;
+};
+
 struct SqlLogEntry {
 	std::string time;
 	std::string sql;
@@ -57,6 +75,9 @@ public:
 	ResultsStore& operator=(const ResultsStore&) = delete;
 
 	bool saveQuizSession(const QuizSession& session);
+
+	// Throws SQLite::Exception if the database can't be read.
+	GameStats gameStats(std::string_view game);
 
 	int sessionCount();
 
