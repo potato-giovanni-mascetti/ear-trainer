@@ -3,3 +3,4 @@ build/
 build-linux/
 build-web/
 out/
+__pycache__/

@@ -196,8 +196,59 @@ if (EMSCRIPTEN AND EARTRAINER_EMBED_SOUNDFONT)
   set(EARTRAINER_EMBED_SOUNDFONT OFF CACHE BOOL "Embed the SoundFont in the executable" FORCE)
 endif()
 
-set(EARTRAINER_SOUNDFONT ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser.sf2)
+set(EARTRAINER_SOUNDFONT_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser.sf2)
 set(EARTRAINER_EXTRA_SOURCES "")
+
+# --- SoundFont trimming (optional) ---
+# ON: the build makes a smaller copy of the SoundFont that holds only the
+#     presets listed in EARTRAINER_SOUNDFONT_KEEP_FILE (plus the instruments
+#     and samples they use), with scripts/sf2tool.py, and uses that copy
+#     everywhere: embedded, copied next to the exe, or in EarTrainer.data.
+#     Needs Python 3 at build time. The copy is remade when the SoundFont,
+#     the keep file or the script changes.
+# e.g. cmake -S . -B build -DEARTRAINER_TRIM_SOUNDFONT=ON
+#      cmake -S . -B build -DEARTRAINER_TRIM_SOUNDFONT=ON -DEARTRAINER_SOUNDFONT_KEEP_FILE=C:/path/keep.txt
+# The default keep file sits next to the SoundFont it trims.
+option(EARTRAINER_TRIM_SOUNDFONT "Build with a copy of the SoundFont trimmed to the presets in EARTRAINER_SOUNDFONT_KEEP_FILE" OFF)
+set(EARTRAINER_DEFAULT_KEEP_FILE ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser-keep.txt)
+set(EARTRAINER_SOUNDFONT_KEEP_FILE ${EARTRAINER_DEFAULT_KEEP_FILE}
+    CACHE FILEPATH "Presets to keep when EARTRAINER_TRIM_SOUNDFONT is ON (format: see scripts/sf2tool.py)")
+# Build folders configured before the keep file moved still remember its old
+# default location; point them at the new one.
+if (EARTRAINER_SOUNDFONT_KEEP_FILE STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/scripts/soundfont-keep.txt")
+  set(EARTRAINER_SOUNDFONT_KEEP_FILE ${EARTRAINER_DEFAULT_KEEP_FILE} CACHE FILEPATH
+      "Presets to keep when EARTRAINER_TRIM_SOUNDFONT is ON (format: see scripts/sf2tool.py)" FORCE)
+endif()
+
+if (EARTRAINER_TRIM_SOUNDFONT)
+  find_package(Python3 COMPONENTS Interpreter)
+  if (NOT Python3_Interpreter_FOUND)
+    message(FATAL_ERROR
+      "EARTRAINER_TRIM_SOUNDFONT is ON but no Python 3 interpreter was found. "
+      "Install Python 3, or configure with -DEARTRAINER_TRIM_SOUNDFONT=OFF.")
+  endif()
+  if (NOT EXISTS ${EARTRAINER_SOUNDFONT_KEEP_FILE})
+    message(FATAL_ERROR "SoundFont keep file not found: ${EARTRAINER_SOUNDFONT_KEEP_FILE}")
+  endif()
+
+  # Same file name as the original: the app looks for GeneralUser.sf2. Under
+  # generated/, so it can't clash with the copy next to the exe.
+  set(EARTRAINER_SOUNDFONT ${CMAKE_CURRENT_BINARY_DIR}/generated/soundfonts/GeneralUser.sf2)
+  set(EARTRAINER_SF2TOOL ${CMAKE_CURRENT_SOURCE_DIR}/scripts/sf2tool.py)
+  add_custom_command(
+    OUTPUT ${EARTRAINER_SOUNDFONT}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated/soundfonts
+    COMMAND ${Python3_EXECUTABLE} ${EARTRAINER_SF2TOOL} subset
+            ${EARTRAINER_SOUNDFONT_SOURCE} ${EARTRAINER_SOUNDFONT}
+            --keep-file ${EARTRAINER_SOUNDFONT_KEEP_FILE}
+    DEPENDS ${EARTRAINER_SOUNDFONT_SOURCE} ${EARTRAINER_SOUNDFONT_KEEP_FILE} ${EARTRAINER_SF2TOOL}
+    COMMENT "Trimming SoundFont to the presets in ${EARTRAINER_SOUNDFONT_KEEP_FILE}"
+    VERBATIM)
+  add_custom_target(EarTrainerSoundFont DEPENDS ${EARTRAINER_SOUNDFONT})
+  message(STATUS "SoundFont: trimmed to the presets in ${EARTRAINER_SOUNDFONT_KEEP_FILE}")
+else()
+  set(EARTRAINER_SOUNDFONT ${EARTRAINER_SOUNDFONT_SOURCE})
+endif()
 
 if (EARTRAINER_EMBED_SOUNDFONT)
   if (WIN32)
@@ -223,6 +274,10 @@ if (EARTRAINER_EMBED_SOUNDFONT)
 endif()
 
 add_executable(EarTrainer ${EARTRAINER_SOURCES} ${EARTRAINER_EXTRA_SOURCES})
+if (EARTRAINER_TRIM_SOUNDFONT)
+  # Make the trimmed SoundFont before anything that embeds, links or copies it.
+  add_dependencies(EarTrainer EarTrainerSoundFont)
+endif()
 target_compile_definitions(EarTrainer PRIVATE
   EARTRAINER_EMBED_SOUNDFONT=$<BOOL:${EARTRAINER_EMBED_SOUNDFONT}>
   # Used by .incbin (GCC/Clang) in src/EmbeddedSoundFont.cpp.
@@ -296,9 +351,14 @@ if (EARTRAINER_EMBED_SOUNDFONT OR EMSCRIPTEN)
             $<TARGET_FILE_DIR:EarTrainer>/soundfonts/LICENSE.txt
   )
 else()
-  # The SoundFont is read at runtime from soundfonts/ next to the exe.
+  # The SoundFont (trimmed or not) is read at runtime from soundfonts/ next to
+  # the exe. Only it and its licence are copied, not the rest of
+  # assets/soundfonts (such as the keep file).
   add_custom_command(TARGET EarTrainer POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:EarTrainer>
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:EarTrainer>/soundfonts
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${EARTRAINER_SOUNDFONT}
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/LICENSE.txt
+            $<TARGET_FILE_DIR:EarTrainer>/soundfonts
   )
 endif()

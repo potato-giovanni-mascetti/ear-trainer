@@ -196,3 +196,35 @@ cmake ... -DEARTRAINER_EMBED_SOUNDFONT=OFF
 The SoundFont is then copied to `soundfonts/` next to the executable after each
 build. (The web build always works this way: the SoundFont is downloaded as
 `EarTrainer.data`.) Either way, its licence is copied to `soundfonts/LICENSE.txt`.
+
+### Trimming the SoundFont
+
+The full SoundFont is about 30 MB. To build with a smaller copy that holds only
+the presets you need, configure with:
+
+```
+cmake ... -DEARTRAINER_TRIM_SOUNDFONT=ON
+cmake ... -DEARTRAINER_TRIM_SOUNDFONT=ON -DEARTRAINER_SOUNDFONT_KEEP_FILE=path/to/keep.txt
+```
+
+The build then runs `scripts/sf2tool.py` (needs Python 3) to write a copy with
+only the presets listed in the keep file, plus the instruments and samples they
+use, and uses that copy wherever the SoundFont would go: embedded in the
+executable, copied next to it, or in `EarTrainer.data`. The copy is remade when
+the SoundFont, the keep file or the script changes.
+
+The default keep file, `assets/soundfonts/GeneralUser-keep.txt` (next to the
+SoundFont), lists the 128 bank-0 presets, the only ones EarTrainer can select.
+Delete or comment out lines to drop sounds. To see every preset in the
+SoundFont:
+
+```
+python scripts/sf2tool.py list assets/soundfonts/GeneralUser.sf2
+```
+
+To make a trimmed copy by hand, outside the build (with no presets named, the
+script uses the same keep file):
+
+```
+python scripts/sf2tool.py subset assets/soundfonts/GeneralUser.sf2 trimmed.sf2
+```
