@@ -111,6 +111,8 @@ fs::path settingsDir()
 {
 #if defined(_WIN32)
 	return appDirIn(knownFolder(FOLDERID_RoamingAppData));
+#elif defined(__EMSCRIPTEN__)
+	return fs::path(WEB_PERSISTENT_DIR) / APP_DIR_NAME;
 #elif defined(__APPLE__)
 	fs::path home = homeDir();
 	return appDirIn(home.empty() ? home : home / "Library/Application Support");
@@ -123,6 +125,8 @@ fs::path dataDir()
 {
 #if defined(_WIN32)
 	return appDirIn(knownFolder(FOLDERID_LocalAppData));
+#elif defined(__EMSCRIPTEN__)
+	return fs::path(WEB_PERSISTENT_DIR) / APP_DIR_NAME;
 #elif defined(__APPLE__)
 	fs::path home = homeDir();
 	return appDirIn(home.empty() ? home : home / "Library/Application Support");
@@ -135,6 +139,8 @@ fs::path logDir()
 {
 #if defined(_WIN32)
 	return appDirIn(knownFolder(FOLDERID_LocalAppData)) / "logs";
+#elif defined(__EMSCRIPTEN__)
+	return fs::path(WEB_PERSISTENT_DIR) / APP_DIR_NAME / "logs";
 #elif defined(__APPLE__)
 	fs::path home = homeDir();
 	return appDirIn(home.empty() ? home : home / "Library/Logs");

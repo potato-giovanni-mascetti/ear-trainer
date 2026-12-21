@@ -16,6 +16,22 @@
 #define EARTRAINER_EMBED_SOUNDFONT 0
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <pthread.h>
+#include <cerrno>
+
+// FluidSynth raises its audio-driver threads' priority with this, which
+// Emscripten's C library (without thread support) doesn't have. The web build
+// starts no such threads (Web Audio pulls the samples, see below), so it's
+// never really called; this only satisfies the linker. Weak, so a real one
+// wins if Emscripten adds it.
+extern "C" __attribute__((weak)) int pthread_setschedparam(pthread_t, int, const struct sched_param*)
+{
+    return ENOSYS;
+}
+#endif
+
 #if EARTRAINER_EMBED_SOUNDFONT
 #include "EmbeddedSoundFont.h"
 
@@ -87,6 +103,81 @@ int memClose(void* handle)
 #endif // EARTRAINER_EMBED_SOUNDFONT
 
 
+#ifdef __EMSCRIPTEN__
+
+// --- Web build: audio output through Web Audio ---
+// FluidSynth has no browser audio driver, so a Web Audio node pulls samples
+// from the synth instead. Its callback runs on the browser's main thread
+// between frames, so it never races the UI's calls into the synth.
+
+namespace {
+
+// Frames per Web Audio callback (ScriptProcessorNode buffer size: ~46 ms at
+// 44.1 kHz, enough to play without gaps).
+constexpr int WEB_BLOCK_FRAMES = 2048;
+
+// The synth being played; null renders silence.
+fluid_synth_t* g_web_synth = nullptr;
+
+// One block of output: left channel, then right channel.
+float g_web_buffer[2 * WEB_BLOCK_FRAMES];
+
+}
+
+// Called from JavaScript (below) for each block: renders `frames` frames and
+// returns where they are.
+extern "C" EMSCRIPTEN_KEEPALIVE float* eartrainer_render_audio(int frames)
+{
+    if (frames > WEB_BLOCK_FRAMES)
+        frames = WEB_BLOCK_FRAMES;
+    float* left = g_web_buffer;
+    float* right = g_web_buffer + WEB_BLOCK_FRAMES;
+    if (g_web_synth != nullptr) {
+        fluid_synth_write_float(g_web_synth, frames, left, 0, 1, right, 0, 1);
+    }
+    else {
+        std::fill(left, left + frames, 0.0f);
+        std::fill(right, right + frames, 0.0f);
+    }
+    return g_web_buffer;
+}
+
+// Creates the page's AudioContext and a node that plays what
+// eartrainer_render_audio() renders. Returns the context's sample rate (the
+// synth must render at it), or 0 if the browser has no Web Audio.
+//
+// Browsers keep audio suspended until the user interacts with the page, so
+// the first click or key press resumes it.
+EM_JS(int, eartrainer_open_web_audio, (int block_frames), {
+    var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass)
+        return 0;
+    var ctx = new AudioContextClass();
+    var node = ctx.createScriptProcessor(block_frames, 0, 2);
+    node.onaudioprocess = function (e) {
+        var out = e.outputBuffer;
+        var n = out.length;
+        // Float index of the block in wasm memory. Read HEAPF32 each time:
+        // it is replaced when memory grows.
+        var at = _eartrainer_render_audio(n) >> 2;
+        out.getChannelData(0).set(HEAPF32.subarray(at, at + n));
+        out.getChannelData(1).set(HEAPF32.subarray(at + block_frames, at + block_frames + n));
+    };
+    node.connect(ctx.destination);
+    var resume = function () {
+        if (ctx.state !== 'running')
+            ctx.resume();
+    };
+    ['pointerdown', 'keydown', 'touchend'].forEach(function (type) {
+        document.addEventListener(type, resume, true);
+    });
+    // Kept reachable so the browser doesn't garbage-collect the node.
+    Module['eartrainerAudio'] = { context: ctx, node: node };
+    return ctx.sampleRate | 0;
+});
+
+#else
+
 namespace {
 
 // Starts audio output, trying each compiled-in FluidSynth driver until one
@@ -145,6 +236,8 @@ fluid_audio_driver_t* createAudioDriver(fluid_settings_t* settings, fluid_synth_
 
 } 
 
+#endif // __EMSCRIPTEN__
+
 
 AudioManager::AudioManager(fluid_settings_t* settings, fluid_synth_t* synth, fluid_audio_driver_t* driver, fluid_sequencer_t* seq, fluid_seq_id_t dest)
 {
@@ -161,6 +254,10 @@ AudioManager::AudioManager(fluid_settings_t* settings, fluid_synth_t* synth, flu
 
 AudioManager::~AudioManager()
 {
+#ifdef __EMSCRIPTEN__
+    if (g_web_synth == this->m_synth)
+        g_web_synth = nullptr; // Web Audio renders silence from now on
+#endif
     delete_fluid_audio_driver(this->m_driver);
     delete_fluid_sequencer(this->m_seq);
     delete_fluid_synth(this->m_synth);
@@ -190,6 +287,17 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
     if (settings == nullptr) {
         return nullptr;
     }
+
+#ifdef __EMSCRIPTEN__
+    // The synth must render at the browser's audio rate.
+    const int web_sample_rate = eartrainer_open_web_audio(WEB_BLOCK_FRAMES);
+    if (web_sample_rate <= 0) {
+        std::cerr << "This browser has no Web Audio\n";
+        delete_fluid_settings(settings);
+        return nullptr;
+    }
+    fluid_settings_setnum(settings, "synth.sample-rate", web_sample_rate);
+#endif
 
     fluid_synth_t*  synth = new_fluid_synth(settings);
     if (synth == nullptr) {
@@ -246,6 +354,10 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
     //Acoustic Grand Piano
     fluid_synth_program_change(synth, 0, 0);
 
+#ifdef __EMSCRIPTEN__
+    // No FluidSynth driver: Web Audio pulls the samples (see above).
+    fluid_audio_driver_t* driver = nullptr;
+#else
     fluid_audio_driver_t*  driver = createAudioDriver(settings, synth);
     if (!driver) {
         std::cerr << "Failed to initialize audio driver\n";
@@ -253,12 +365,16 @@ AudioManager* AudioManager::CreateAudioManager(const std::filesystem::path& asse
         delete_fluid_settings(settings);
         return nullptr;
     }
+#endif
 
     fluid_sequencer_t*  seq = new_fluid_sequencer2(0);
     fluid_seq_id_t  synthDest = fluid_sequencer_register_fluidsynth(seq, synth);
 
     AudioManager* am = new AudioManager(settings, synth, driver, seq, synthDest);
     am->m_sounds = names;
+#ifdef __EMSCRIPTEN__
+    g_web_synth = synth; // start playing it
+#endif
     return am;
 }
 

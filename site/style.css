@@ -1,0 +1,199 @@
+/* Project page styles. Dark, like the app (Dear ImGui's dark theme). */
+
+:root {
+  --bg: #16181d;
+  --bg-raised: #1f2229;
+  --border: #2e323b;
+  --text: #e4e6eb;
+  --text-dim: #a2a8b4;
+  --accent: #4f8ff7;
+  --accent-hover: #6ca2ff;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.wrap {
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+
+h1, h2, h3 { line-height: 1.2; }
+
+h2 {
+  font-size: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+main section {
+  padding: 2.5rem 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+/* --- Hero --- */
+
+.hero {
+  padding: 5rem 0 3.5rem;
+  background:
+    radial-gradient(60rem 22rem at 50% -6rem, rgba(79, 143, 247, 0.18), transparent),
+    var(--bg);
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: clamp(2.5rem, 7vw, 3.75rem);
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  max-width: 36rem;
+  margin: 0 0 2rem;
+  color: var(--text-dim);
+  font-size: 1.2rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.hint {
+  margin: 1rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+/* --- Buttons --- */
+
+.button {
+  display: inline-block;
+  padding: 0.7rem 1.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover {
+  border-color: var(--text-dim);
+  color: var(--text);
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.button.primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: #fff;
+}
+
+/* --- Game cards --- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.card {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.card p {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.note {
+  margin: 1.25rem 0 0;
+  color: var(--text-dim);
+}
+
+/* --- Lists --- */
+
+.features {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.features li {
+  margin-bottom: 1rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--accent);
+}
+
+.features strong {
+  display: block;
+  color: var(--text);
+}
+
+.credits ul {
+  padding-left: 1.25rem;
+  color: var(--text-dim);
+}
+
+/* --- Code --- */
+
+pre {
+  overflow-x: auto;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #0f1115;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+
+/* --- Footer --- */
+
+footer {
+  padding: 2rem 0 3rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+footer .wrap {
+  display: flex;
+  gap: 0.75rem;
+}

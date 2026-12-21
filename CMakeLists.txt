@@ -6,6 +6,11 @@
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
 #   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
 #                nlohmann/json)
+#   web/       - page template and script for the WebAssembly build
+#   site/      - project website for GitHub Pages (the app goes under app/)
+#
+# WebAssembly: configure with Emscripten's emcmake (see README.md):
+#   emcmake cmake -S . -B build-web && cmake --build build-web
 #
 cmake_minimum_required(VERSION 3.13)
 
@@ -20,17 +25,39 @@ project(EarTrainer LANGUAGES C CXX)
 # Single-config generators (Makefiles/Ninja, the default on Linux) build with
 # no optimization and no debug info when no build type is given; default to
 # Debug, like Visual Studio. Pass -DCMAKE_BUILD_TYPE=Release for a release build.
+# The web build defaults to Release instead: unoptimized WebAssembly is too
+# slow for FluidSynth to keep up, so the sound breaks up.
 get_property(EARTRAINER_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if (NOT EARTRAINER_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+  if (EMSCRIPTEN)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+  else()
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type (Debug, Release, RelWithDebInfo, MinSizeRel)" FORCE)
+  endif()
 endif()
 
-# --- GLFW (git submodule in external/glfw), built from source ---
+if (EMSCRIPTEN)
+  # Emscripten builds C++ with exception catching off by default (a throw
+  # aborts), but SQLiteCpp and nlohmann/json report errors with exceptions
+  # that the app catches. Must apply to every library, so set it here.
+  add_compile_options(-fexceptions)
+  add_link_options(-fexceptions)
+endif()
+
+# --- GLFW ---
+# Desktop: the git submodule in external/glfw, built from source.
+# Web: Emscripten's own GLFW implementation (on top of the HTML canvas),
+# behind a target of the same name so the rest of this file doesn't change.
+if (EMSCRIPTEN)
+  add_library(glfw INTERFACE)
+  target_link_options(glfw INTERFACE -sUSE_GLFW=3)
+else()
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_DOCS     OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL        OFF CACHE BOOL "" FORCE)
 add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
+endif()
 
 # --- Dear ImGui (git submodule in external/imgui) ---
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
@@ -51,9 +78,15 @@ target_include_directories(imgui PUBLIC
   ${IMGUI_DIR}/backends
 )
 # The glfw target brings its own include directory along with it.
-# OpenGL::GL is opengl32 on Windows and libGL on Linux.
-find_package(OpenGL REQUIRED)
-target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+# OpenGL::GL is opengl32 on Windows and libGL on Linux. In the browser it's
+# WebGL 2, which ImGui's OpenGL3 backend uses as OpenGL ES 3.0.
+if (EMSCRIPTEN)
+  target_link_libraries(imgui PUBLIC glfw)
+  target_link_options(imgui PUBLIC -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2)
+else()
+  find_package(OpenGL REQUIRED)
+  target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+endif()
 
 # --- FluidSynth (git submodule in external/fluidsynth) ---
 # Build it as a static library, using C++11 threads instead of glib.
@@ -65,6 +98,7 @@ set(osal "cpp11" CACHE STRING "" FORCE)
 #   Windows: the OS's built-in audio (DirectSound/WASAPI/WaveOut), always there.
 #   Linux:   ALSA and PulseAudio (which also covers PipeWire systems and WSLg),
 #            each used if its development package is installed.
+#   Web:     none; src/AudioManager.cpp plays the synth through Web Audio.
 foreach(opt
     enable-jack enable-pipewire enable-sdl3 enable-portaudio
     enable-libsndfile enable-readline enable-dbus enable-ladspa enable-midishare
@@ -72,6 +106,9 @@ foreach(opt
   set(${opt} OFF CACHE BOOL "" FORCE)
 endforeach()
 if (WIN32)
+  set(enable-pulseaudio OFF CACHE BOOL "" FORCE)
+elseif (EMSCRIPTEN)
+  set(enable-alsa       OFF CACHE BOOL "" FORCE)
   set(enable-pulseaudio OFF CACHE BOOL "" FORCE)
 else()
   set(enable-alsa       ON CACHE BOOL "" FORCE)
@@ -86,7 +123,7 @@ add_subdirectory(external/fluidsynth EXCLUDE_FROM_ALL)
 
 # On Linux, FluidSynth silently builds without a backend whose development
 # package is missing; with neither, the app would run but play no sound.
-if (UNIX AND NOT APPLE)
+if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
   get_directory_property(EARTRAINER_HAVE_ALSA  DIRECTORY external/fluidsynth DEFINITION ALSA_SUPPORT)
   get_directory_property(EARTRAINER_HAVE_PULSE DIRECTORY external/fluidsynth DEFINITION PULSE_SUPPORT)
   if (NOT EARTRAINER_HAVE_ALSA AND NOT EARTRAINER_HAVE_PULSE)
@@ -153,8 +190,66 @@ file(GLOB_RECURSE EARTRAINER_SOURCES CONFIGURE_DEPENDS
 # Choose at configure time, e.g. cmake -S . -B build -DEARTRAINER_EMBED_SOUNDFONT=OFF
 option(EARTRAINER_EMBED_SOUNDFONT "Embed the SoundFont in the executable" ON)
 
-set(EARTRAINER_SOUNDFONT ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser.sf2)
+# Web: the SoundFont is downloaded next to the code instead (EarTrainer.data,
+# see the link options below), which the browser can cache separately.
+if (EMSCRIPTEN AND EARTRAINER_EMBED_SOUNDFONT)
+  message(STATUS "Web build: the SoundFont is preloaded from EarTrainer.data, not embedded")
+  set(EARTRAINER_EMBED_SOUNDFONT OFF CACHE BOOL "Embed the SoundFont in the executable" FORCE)
+endif()
+
+set(EARTRAINER_SOUNDFONT_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser.sf2)
 set(EARTRAINER_EXTRA_SOURCES "")
+
+# --- SoundFont trimming (optional) ---
+# ON: the build makes a smaller copy of the SoundFont that holds only the
+#     presets listed in EARTRAINER_SOUNDFONT_KEEP_FILE (plus the instruments
+#     and samples they use), with scripts/sf2tool.py, and uses that copy
+#     everywhere: embedded, copied next to the exe, or in EarTrainer.data.
+#     Needs Python 3 at build time. The copy is remade when the SoundFont,
+#     the keep file or the script changes.
+# e.g. cmake -S . -B build -DEARTRAINER_TRIM_SOUNDFONT=ON
+#      cmake -S . -B build -DEARTRAINER_TRIM_SOUNDFONT=ON -DEARTRAINER_SOUNDFONT_KEEP_FILE=C:/path/keep.txt
+# The default keep file sits next to the SoundFont it trims.
+option(EARTRAINER_TRIM_SOUNDFONT "Build with a copy of the SoundFont trimmed to the presets in EARTRAINER_SOUNDFONT_KEEP_FILE" OFF)
+set(EARTRAINER_DEFAULT_KEEP_FILE ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/GeneralUser-keep.txt)
+set(EARTRAINER_SOUNDFONT_KEEP_FILE ${EARTRAINER_DEFAULT_KEEP_FILE}
+    CACHE FILEPATH "Presets to keep when EARTRAINER_TRIM_SOUNDFONT is ON (format: see scripts/sf2tool.py)")
+# Build folders configured before the keep file moved still remember its old
+# default location; point them at the new one.
+if (EARTRAINER_SOUNDFONT_KEEP_FILE STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/scripts/soundfont-keep.txt")
+  set(EARTRAINER_SOUNDFONT_KEEP_FILE ${EARTRAINER_DEFAULT_KEEP_FILE} CACHE FILEPATH
+      "Presets to keep when EARTRAINER_TRIM_SOUNDFONT is ON (format: see scripts/sf2tool.py)" FORCE)
+endif()
+
+if (EARTRAINER_TRIM_SOUNDFONT)
+  find_package(Python3 COMPONENTS Interpreter)
+  if (NOT Python3_Interpreter_FOUND)
+    message(FATAL_ERROR
+      "EARTRAINER_TRIM_SOUNDFONT is ON but no Python 3 interpreter was found. "
+      "Install Python 3, or configure with -DEARTRAINER_TRIM_SOUNDFONT=OFF.")
+  endif()
+  if (NOT EXISTS ${EARTRAINER_SOUNDFONT_KEEP_FILE})
+    message(FATAL_ERROR "SoundFont keep file not found: ${EARTRAINER_SOUNDFONT_KEEP_FILE}")
+  endif()
+
+  # Same file name as the original: the app looks for GeneralUser.sf2. Under
+  # generated/, so it can't clash with the copy next to the exe.
+  set(EARTRAINER_SOUNDFONT ${CMAKE_CURRENT_BINARY_DIR}/generated/soundfonts/GeneralUser.sf2)
+  set(EARTRAINER_SF2TOOL ${CMAKE_CURRENT_SOURCE_DIR}/scripts/sf2tool.py)
+  add_custom_command(
+    OUTPUT ${EARTRAINER_SOUNDFONT}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated/soundfonts
+    COMMAND ${Python3_EXECUTABLE} ${EARTRAINER_SF2TOOL} subset
+            ${EARTRAINER_SOUNDFONT_SOURCE} ${EARTRAINER_SOUNDFONT}
+            --keep-file ${EARTRAINER_SOUNDFONT_KEEP_FILE}
+    DEPENDS ${EARTRAINER_SOUNDFONT_SOURCE} ${EARTRAINER_SOUNDFONT_KEEP_FILE} ${EARTRAINER_SF2TOOL}
+    COMMENT "Trimming SoundFont to the presets in ${EARTRAINER_SOUNDFONT_KEEP_FILE}"
+    VERBATIM)
+  add_custom_target(EarTrainerSoundFont DEPENDS ${EARTRAINER_SOUNDFONT})
+  message(STATUS "SoundFont: trimmed to the presets in ${EARTRAINER_SOUNDFONT_KEEP_FILE}")
+else()
+  set(EARTRAINER_SOUNDFONT ${EARTRAINER_SOUNDFONT_SOURCE})
+endif()
 
 if (EARTRAINER_EMBED_SOUNDFONT)
   if (WIN32)
@@ -180,6 +275,10 @@ if (EARTRAINER_EMBED_SOUNDFONT)
 endif()
 
 add_executable(EarTrainer ${EARTRAINER_SOURCES} ${EARTRAINER_EXTRA_SOURCES})
+if (EARTRAINER_TRIM_SOUNDFONT)
+  # Make the trimmed SoundFont before anything that embeds, links or copies it.
+  add_dependencies(EarTrainer EarTrainerSoundFont)
+endif()
 target_compile_definitions(EarTrainer PRIVATE
   EARTRAINER_EMBED_SOUNDFONT=$<BOOL:${EARTRAINER_EMBED_SOUNDFONT}>
   # Used by .incbin (GCC/Clang) in src/EmbeddedSoundFont.cpp.
@@ -202,13 +301,76 @@ set_target_properties(EarTrainer PROPERTIES
   VS_DEBUGGER_WORKING_DIRECTORY $<TARGET_FILE_DIR:EarTrainer>
 )
 
+# --- Web build: page, SoundFont and saved data ---
+# Produces EarTrainer.html (the page, from web/shell.html), EarTrainer.js,
+# EarTrainer.wasm and EarTrainer.data (the SoundFont, at /soundfonts in the
+# virtual file system, where Paths::executableDir() "/" leads AudioManager).
+if (EMSCRIPTEN)
+  set(EARTRAINER_WEB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/web)
+  set_target_properties(EarTrainer PROPERTIES SUFFIX ".html")
+  target_link_options(EarTrainer PRIVATE
+    -sALLOW_MEMORY_GROWTH=1
+    # FluidSynth and ImGui need more than Emscripten's default 64 KB stack.
+    -sSTACK_SIZE=1048576
+    # IndexedDB-backed folder for settings and history (web/persist.js).
+    -lidbfs.js
+    "SHELL:--preload-file ${EARTRAINER_SOUNDFONT}@/soundfonts/GeneralUser.sf2"
+    "SHELL:--pre-js ${EARTRAINER_WEB_DIR}/persist.js"
+    "SHELL:--shell-file ${EARTRAINER_WEB_DIR}/shell.html"
+  )
+  # Relink when these change.
+  set_property(TARGET EarTrainer APPEND PROPERTY LINK_DEPENDS
+    ${EARTRAINER_SOUNDFONT} ${EARTRAINER_WEB_DIR}/persist.js ${EARTRAINER_WEB_DIR}/shell.html)
+
+  # "site": the website for GitHub Pages, in build-web/site/: the project
+  # page from site/ at the top, and the app under app/ (EarTrainer.html
+  # renamed to index.html, so its address is just .../app/). Remade from
+  # scratch each time, so files deleted from site/ don't linger.
+  # .github/workflows/pages.yml builds this target and publishes the folder.
+  #   cmake --build build-web --target site
+  set(EARTRAINER_SITE_DIR ${CMAKE_CURRENT_BINARY_DIR}/site)
+  add_custom_target(site
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${EARTRAINER_SITE_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/site ${EARTRAINER_SITE_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${EARTRAINER_SITE_DIR}/app
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.html ${EARTRAINER_SITE_DIR}/app/index.html
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.js
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.wasm
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.data
+            ${EARTRAINER_SITE_DIR}/app
+    # The SoundFont's licence, linked from the project page's credits.
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/LICENSE.txt
+            ${EARTRAINER_SITE_DIR}/app/soundfont-LICENSE.txt
+    DEPENDS EarTrainer
+    COMMENT "Assembling the website in ${EARTRAINER_SITE_DIR}"
+    VERBATIM)
+
+  # "serve": builds the website, then serves it at http://localhost:8080/
+  # (project page; the app is at /app/) until stopped (Ctrl+C, or Build >
+  # Cancel in Visual Studio). Browsers won't run the app from a file:// URL.
+  #   cmake --build build-web --target serve
+  find_package(Python3 COMPONENTS Interpreter)
+  if (Python3_Interpreter_FOUND)
+    add_custom_target(serve
+      COMMAND ${CMAKE_COMMAND} -E echo "Serving at http://localhost:8080/ (the app is at /app/; stop with Ctrl+C)"
+      COMMAND ${Python3_EXECUTABLE} -m http.server 8080 --bind 127.0.0.1 --directory ${EARTRAINER_SITE_DIR}
+      DEPENDS site
+      USES_TERMINAL
+      VERBATIM)
+  endif()
+endif()
+
 # Make EarTrainer the startup project in generated Visual Studio solutions.
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT EarTrainer)
 
 # Copy what the exe needs at runtime next to it after each build, so relative
 # paths work when running from Visual Studio.
-if (EARTRAINER_EMBED_SOUNDFONT)
-  # The SoundFont is inside the exe; only its licence still ships alongside it.
+if (EARTRAINER_EMBED_SOUNDFONT OR EMSCRIPTEN)
+  # The SoundFont is inside the exe (or, on the web, in EarTrainer.data); only
+  # its licence still ships alongside it.
   add_custom_command(TARGET EarTrainer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:EarTrainer>/soundfonts
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -216,9 +378,14 @@ if (EARTRAINER_EMBED_SOUNDFONT)
             $<TARGET_FILE_DIR:EarTrainer>/soundfonts/LICENSE.txt
   )
 else()
-  # The SoundFont is read at runtime from soundfonts/ next to the exe.
+  # The SoundFont (trimmed or not) is read at runtime from soundfonts/ next to
+  # the exe. Only it and its licence are copied, not the rest of
+  # assets/soundfonts (such as the keep file).
   add_custom_command(TARGET EarTrainer POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:EarTrainer>
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:EarTrainer>/soundfonts
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${EARTRAINER_SOUNDFONT}
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/LICENSE.txt
+            $<TARGET_FILE_DIR:EarTrainer>/soundfonts
   )
 endif()
