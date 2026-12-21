@@ -1,0 +1,62 @@
+name: Website
+
+# Builds the website (project page from site/, plus the WebAssembly app under
+# app/) and publishes it on GitHub Pages, on every push to main.
+#
+# One-time setup: repository Settings > Pages > Build and deployment >
+# Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Needed to publish to GitHub Pages.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push doesn't cancel one in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code (with submodules)
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+
+      # Trimmed SoundFont: only the presets the app can use
+      # (assets/soundfonts/GeneralUser-keep.txt), so a smaller download.
+      - name: Configure
+        run: >
+          emcmake cmake -S . -B build-web
+          -DCMAKE_BUILD_TYPE=Release
+          -DEARTRAINER_TRIM_SOUNDFONT=ON
+
+      - name: Build the website
+        run: cmake --build build-web --target site --parallel
+
+      - name: Upload the website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build-web/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

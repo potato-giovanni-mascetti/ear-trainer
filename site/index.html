@@ -1,0 +1,164 @@
+<!doctype html>
+<!--
+  Project page for GitHub Pages. The CMake target "site" copies this folder
+  into build-web/site/ and puts the web build of the app under app/ (see
+  CMakeLists.txt and .github/workflows/pages.yml).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ear Trainer: train your ear for intervals, notes and chords</title>
+  <meta name="description" content="Ear Trainer is a free, open-source ear-training app for intervals, notes and chords. Runs in your browser, on Windows and on Linux.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Free and open source</p>
+      <h1>Ear Trainer</h1>
+      <p class="lede">
+        Learn to recognise intervals, notes and chords by ear. Listen, answer,
+        and see which ones you keep mixing up.
+      </p>
+      <div class="actions">
+        <a class="button primary" href="app/">Open in your browser</a>
+        <a class="button" href="https://github.com/potato-giovanni-mascetti/ear-trainer">Source on GitHub</a>
+      </div>
+      <p class="hint">Runs in any modern desktop browser. Nothing to install.</p>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="wrap">
+      <h2>What you can practise</h2>
+      <div class="cards">
+        <article class="card">
+          <h3>Intervals</h3>
+          <p>
+            Hear two notes and name the distance between them, from a unison to
+            an octave: all 13 intervals, minor second to major seventh.
+          </p>
+        </article>
+        <article class="card">
+          <h3>Notes</h3>
+          <p>
+            Hear a single note and name it, C through B, to build
+            pitch memory.
+          </p>
+        </article>
+        <article class="card">
+          <h3>Chords</h3>
+          <p>
+            Tell major, minor, diminished and augmented triads apart.
+          </p>
+        </article>
+      </div>
+      <p class="note">
+        In each game you choose which answers to practise, so you can start
+        with a few and add more as you improve.
+      </p>
+    </section>
+
+    <section class="wrap">
+      <h2>Features</h2>
+      <ul class="features">
+        <li>
+          <strong>Stats that show your weak spots.</strong>
+          For every interval, note or chord: how often you get it right first
+          time, how fast you answer, and what you most often mistake it for.
+        </li>
+        <li>
+          <strong>Real instrument sounds.</strong>
+          Pick from 128 instruments (pianos, organs, guitars, strings, brass
+          and more) from the GeneralUser GS SoundFont.
+        </li>
+        <li>
+          <strong>Your progress is saved.</strong>
+          Game history and settings stay on your device: in the browser's
+          storage on the web, or in your user folder on the desktop.
+        </li>
+        <li>
+          <strong>Runs everywhere.</strong>
+          In the browser, or as a native app on Windows and Linux, all built
+          from the same C++ code.
+        </li>
+      </ul>
+    </section>
+
+    <section class="wrap">
+      <h2>Using the web version</h2>
+      <ul class="features">
+        <li>
+          <strong>Click once to turn sound on.</strong>
+          Browsers keep audio off until you interact with the page; opening a
+          menu is enough.
+        </li>
+        <li>
+          <strong>The first visit downloads about 25 MB</strong>,
+          mostly the instrument sounds. Your browser caches them, so later
+          visits start quickly.
+        </li>
+        <li>
+          <strong>Saved data stays in this browser.</strong>
+          It survives reloads, but clearing this site's data (or using a
+          private window) starts fresh.
+        </li>
+      </ul>
+      <p><a class="button primary" href="app/">Open Ear Trainer</a></p>
+    </section>
+
+    <section class="wrap">
+      <h2>Build it yourself</h2>
+      <p>
+        Ear Trainer is written in C++20 with
+        <a href="https://github.com/ocornut/imgui">Dear ImGui</a> for the
+        interface and <a href="https://www.fluidsynth.org">FluidSynth</a>
+        for sound, and builds with CMake. All dependencies are git submodules,
+        built from source along with the app:
+      </p>
+      <pre><code>git clone --recursive https://github.com/potato-giovanni-mascetti/ear-trainer.git
+cd ear-trainer
+cmake -S . -B build
+cmake --build build</code></pre>
+      <p>
+        The <a href="https://github.com/potato-giovanni-mascetti/ear-trainer#readme">README</a>
+        covers Visual Studio on Windows, Linux and WSL, and the WebAssembly
+        build with <a href="https://emscripten.org">Emscripten</a> that this
+        site runs.
+      </p>
+    </section>
+
+    <section class="wrap credits">
+      <h2>Credits and licences</h2>
+      <p>
+        Ear Trainer is released under the
+        <a href="https://github.com/potato-giovanni-mascetti/ear-trainer/blob/main/LICENSE">MIT licence</a>.
+        It is built on these projects:
+      </p>
+      <ul>
+        <li><a href="https://schristiancollins.com/generaluser">GeneralUser GS</a> by S. Christian Collins: the instrument sounds (<a href="app/soundfont-LICENSE.txt">licence</a>)</li>
+        <li><a href="https://www.fluidsynth.org">FluidSynth</a>: SoundFont synthesizer</li>
+        <li><a href="https://github.com/ocornut/imgui">Dear ImGui</a>: user interface</li>
+        <li><a href="https://www.glfw.org">GLFW</a>: windows and input</li>
+        <li><a href="https://github.com/SRombauts/SQLiteCpp">SQLiteCpp</a> and <a href="https://sqlite.org">SQLite</a>: game history</li>
+        <li><a href="https://github.com/nlohmann/json">nlohmann/json</a>: settings</li>
+        <li><a href="https://github.com/gabime/spdlog">spdlog</a>: logging</li>
+        <li><a href="https://emscripten.org">Emscripten</a>: compiles it all to WebAssembly</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="https://github.com/potato-giovanni-mascetti/ear-trainer">GitHub</a>
+      <span aria-hidden="true">·</span>
+      <a href="app/">Open the app</a>
+    </div>
+  </footer>
+
+</body>
+</html>

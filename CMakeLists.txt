@@ -7,6 +7,7 @@
 #   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
 #                nlohmann/json)
 #   web/       - page template and script for the WebAssembly build
+#   site/      - project website for GitHub Pages (the app goes under app/)
 #
 # WebAssembly: configure with Emscripten's emcmake (see README.md):
 #   emcmake cmake -S . -B build-web && cmake --build build-web
@@ -321,16 +322,42 @@ if (EMSCRIPTEN)
   set_property(TARGET EarTrainer APPEND PROPERTY LINK_DEPENDS
     ${EARTRAINER_SOUNDFONT} ${EARTRAINER_WEB_DIR}/persist.js ${EARTRAINER_WEB_DIR}/shell.html)
 
-  # "serve": builds the page, then serves the build folder at
-  # http://localhost:8080/EarTrainer.html until stopped (Ctrl+C, or Build >
-  # Cancel in Visual Studio). Browsers won't run it from a file:// URL.
+  # "site": the website for GitHub Pages, in build-web/site/: the project
+  # page from site/ at the top, and the app under app/ (EarTrainer.html
+  # renamed to index.html, so its address is just .../app/). Remade from
+  # scratch each time, so files deleted from site/ don't linger.
+  # .github/workflows/pages.yml builds this target and publishes the folder.
+  #   cmake --build build-web --target site
+  set(EARTRAINER_SITE_DIR ${CMAKE_CURRENT_BINARY_DIR}/site)
+  add_custom_target(site
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${EARTRAINER_SITE_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/site ${EARTRAINER_SITE_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${EARTRAINER_SITE_DIR}/app
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.html ${EARTRAINER_SITE_DIR}/app/index.html
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.js
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.wasm
+            ${CMAKE_CURRENT_BINARY_DIR}/EarTrainer.data
+            ${EARTRAINER_SITE_DIR}/app
+    # The SoundFont's licence, linked from the project page's credits.
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/soundfonts/LICENSE.txt
+            ${EARTRAINER_SITE_DIR}/app/soundfont-LICENSE.txt
+    DEPENDS EarTrainer
+    COMMENT "Assembling the website in ${EARTRAINER_SITE_DIR}"
+    VERBATIM)
+
+  # "serve": builds the website, then serves it at http://localhost:8080/
+  # (project page; the app is at /app/) until stopped (Ctrl+C, or Build >
+  # Cancel in Visual Studio). Browsers won't run the app from a file:// URL.
   #   cmake --build build-web --target serve
   find_package(Python3 COMPONENTS Interpreter)
   if (Python3_Interpreter_FOUND)
     add_custom_target(serve
-      COMMAND ${CMAKE_COMMAND} -E echo "Serving at http://localhost:8080/EarTrainer.html (stop with Ctrl+C)"
-      COMMAND ${Python3_EXECUTABLE} -m http.server 8080 --bind 127.0.0.1 --directory ${CMAKE_CURRENT_BINARY_DIR}
-      DEPENDS EarTrainer
+      COMMAND ${CMAKE_COMMAND} -E echo "Serving at http://localhost:8080/ (the app is at /app/; stop with Ctrl+C)"
+      COMMAND ${Python3_EXECUTABLE} -m http.server 8080 --bind 127.0.0.1 --directory ${EARTRAINER_SITE_DIR}
+      DEPENDS site
       USES_TERMINAL
       VERBATIM)
   endif()

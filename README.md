@@ -143,8 +143,9 @@ Visual Studio can build the web version through `CMakePresets.json`, in its
 5. To run it, pick the **Web: serve on localhost:8080** build preset in the
    toolbar's build preset dropdown and build again (or, in Solution Explorer,
    switch to **CMake Targets View**, right-click **serve** and choose
-   **Build**). That builds the page and starts a web server; open
-   <http://localhost:8080/EarTrainer.html> in a browser. The server keeps
+   **Build**). That builds the website (see below) and starts a web server;
+   open <http://localhost:8080/app/> in a browser for the app, or
+   <http://localhost:8080/> for the project page. The server keeps
    running (the build looks busy) until you stop it with **Build > Cancel**
    (Ctrl+Break).
 
@@ -163,20 +164,46 @@ the repository root:
 python -m http.server -d build-web 8080
 ```
 
-or, which also rebuilds first:
+then open <http://localhost:8080/EarTrainer.html>. Or serve the whole website
+(project page plus app, as on GitHub Pages; this also rebuilds first):
 
 ```
 cmake --build build-web --target serve
 ```
 
-Then open <http://localhost:8080/EarTrainer.html>. Stop the server with
-Ctrl+C.
+then open <http://localhost:8080/> (the app is at
+<http://localhost:8080/app/>). Stop the server with Ctrl+C.
 
 - Browsers keep sound off until you interact with the page: click anywhere
   (opening a menu is enough) before the first note.
 - Settings and game history are saved in the browser's storage (IndexedDB)
   for that site, so they survive reloads but not clearing site data.
-- To publish it, put the four files on any static web host.
+- To publish it, put the four files on any static web host, or use the
+  website below.
+
+### The website (GitHub Pages)
+
+The project has a website: a page about Ear Trainer (from `site/`) with the
+web build of the app under `app/`. Build it with:
+
+```
+cmake --build build-web --target site
+```
+
+This puts it in `build-web/site/`: `index.html` and `style.css` from
+`site/`, and the app in `app/` (`EarTrainer.html` renamed to `index.html`).
+`--target serve` serves it locally, as above.
+
+`.github/workflows/pages.yml` builds it (with the trimmed SoundFont) and
+publishes it on GitHub Pages on every push to `main`, at
+<https://potato-giovanni-mascetti.github.io/ear-trainer/>. To turn this on,
+once: in the repository on GitHub, go to **Settings > Pages**, and under
+**Build and deployment** set **Source** to **GitHub Actions**. Runs can also be
+started by hand from the **Actions** tab (**Website > Run workflow**).
+GitHub Pages on a private repository needs a paid GitHub plan.
+
+To change the project page, edit `site/index.html` and `site/style.css`
+(plain HTML and CSS, no build step).
 
 ## The SoundFont: embedded or loaded at runtime
 
