@@ -191,6 +191,10 @@ target_compile_definitions(EarTrainer PRIVATE
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
   nlohmann_json::nlohmann_json)
+if (WIN32)
+  # shell32: SHGetKnownFolderPath, ole32: CoTaskMemFree (used by src/Paths.cpp).
+  target_link_libraries(EarTrainer PRIVATE shell32 ole32)
+endif()
 set_target_properties(EarTrainer PROPERTIES
   CXX_STANDARD 20
   CXX_STANDARD_REQUIRED ON

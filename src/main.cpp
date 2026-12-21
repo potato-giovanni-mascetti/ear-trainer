@@ -10,27 +10,14 @@
 
 #include "AudioManager.h"
 
+#include <spdlog/spdlog.h>
+
 #include "App.h"
+#include "Paths.h"
 
 
 
-const char* WINDOW_TITLE = "Ear Trainer v0.2.0-beta";
-
-// Folder containing the executable, worked out from argv[0] so it is
-// cross-platform. Must run before anything changes the working directory,
-// since a relative argv[0] is resolved against it. Falls back to the working
-// directory when argv[0] has no folder part (e.g. launched via PATH).
-static std::filesystem::path getExecutableDir(const char* argv0)
-{
-    std::error_code ec;
-    if (argv0 != nullptr && argv0[0] != '\0') {
-        std::filesystem::path exe = std::filesystem::absolute(argv0, ec);
-        if (!ec && exe.has_parent_path() && std::filesystem::path(argv0).has_parent_path())
-            return exe.parent_path();
-    }
-    std::filesystem::path cwd = std::filesystem::current_path(ec);
-    return ec ? std::filesystem::path(".") : cwd;
-}
+const char* WINDOW_TITLE = "Ear Trainer v0.3.0-beta";
 
 static void glfw_error_callback(int error, const char* description)
 {
@@ -42,9 +29,10 @@ static void glfw_error_callback(int error, const char* description)
 
 int main(int argc, char** argv)
 {
+    spdlog::info("EarTrainer v0.3.0-beta");
 
     App app;
-    app.onStartup(getExecutableDir(argc > 0 ? argv[0] : nullptr));
+    app.onStartup(Paths::executableDir());
     
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit())
