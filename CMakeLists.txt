@@ -265,6 +265,20 @@ if (EMSCRIPTEN)
   # Relink when these change.
   set_property(TARGET EarTrainer APPEND PROPERTY LINK_DEPENDS
     ${EARTRAINER_SOUNDFONT} ${EARTRAINER_WEB_DIR}/persist.js ${EARTRAINER_WEB_DIR}/shell.html)
+
+  # "serve": builds the page, then serves the build folder at
+  # http://localhost:8080/EarTrainer.html until stopped (Ctrl+C, or Build >
+  # Cancel in Visual Studio). Browsers won't run it from a file:// URL.
+  #   cmake --build build-web --target serve
+  find_package(Python3 COMPONENTS Interpreter)
+  if (Python3_Interpreter_FOUND)
+    add_custom_target(serve
+      COMMAND ${CMAKE_COMMAND} -E echo "Serving at http://localhost:8080/EarTrainer.html (stop with Ctrl+C)"
+      COMMAND ${Python3_EXECUTABLE} -m http.server 8080 --bind 127.0.0.1 --directory ${CMAKE_CURRENT_BINARY_DIR}
+      DEPENDS EarTrainer
+      USES_TERMINAL
+      VERBATIM)
+  endif()
 endif()
 
 # Make EarTrainer the startup project in generated Visual Studio solutions.

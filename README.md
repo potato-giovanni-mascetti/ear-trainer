@@ -106,7 +106,7 @@ emsdk activate latest
 (`.\emsdk` in PowerShell, `./emsdk` on Linux.) Don't skip `activate`: without
 it the compiler isn't set up. It needs about 4 GB of disk space.
 
-### 2. Build
+### 2a. Build from the command line
 
 In a **Developer Command Prompt for VS 2026** (it has Ninja on the PATH; the
 Visual Studio generator can't build WebAssembly), from the repository root:
@@ -122,6 +122,37 @@ in each new terminal. On Linux, use `source ./emsdk_env.sh` and leave out
 `-G Ninja`. The web build is Release by default: unoptimized WebAssembly is
 too slow for clean sound.
 
+### 2b. Build from Visual Studio 2026
+
+Visual Studio can build the web version through `CMakePresets.json`, in its
+"Open Folder" mode (the generated `.sln` can only build the desktop app).
+
+1. Once: tell Visual Studio where the SDK is, by setting the `EMSDK`
+   environment variable to the emsdk folder. In a terminal:
+
+   ```
+   setx EMSDK C:\emsdk
+   ```
+
+   Then restart Visual Studio (it only reads environment variables at start).
+2. **File > Open > Folder...** and pick the repository folder.
+3. In the configuration dropdown on the toolbar, pick **Web (WebAssembly)**.
+   Visual Studio configures the project; wait for "CMake generation finished"
+   in the Output window.
+4. **Build > Build All** builds the page into `build-web/`.
+5. To run it, pick the **Web: serve on localhost:8080** build preset in the
+   toolbar's build preset dropdown and build again (or, in Solution Explorer,
+   switch to **CMake Targets View**, right-click **serve** and choose
+   **Build**). That builds the page and starts a web server; open
+   <http://localhost:8080/EarTrainer.html> in a browser. The server keeps
+   running (the build looks busy) until you stop it with **Build > Cancel**
+   (Ctrl+Break).
+
+The **Windows Debug** and **Windows Release** entries in the same dropdown
+build the desktop app in Open Folder mode, into `out/build/`. You can't
+start the web build with F5 or the Start button: the browser runs it, not
+Visual Studio.
+
 ### 3. Run it
 
 Browsers don't run WebAssembly from `file://` URLs, so double-clicking
@@ -130,6 +161,12 @@ the repository root:
 
 ```
 python -m http.server -d build-web 8080
+```
+
+or, which also rebuilds first:
+
+```
+cmake --build build-web --target serve
 ```
 
 Then open <http://localhost:8080/EarTrainer.html>. Stop the server with
