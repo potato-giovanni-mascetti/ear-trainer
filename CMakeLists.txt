@@ -5,7 +5,7 @@
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
 #   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
-#                nlohmann/json)
+#                nlohmann/json, sfizz)
 #   web/       - page template and script for the WebAssembly build
 #   site/      - project website for GitHub Pages (the app goes under app/)
 #
@@ -170,6 +170,40 @@ add_subdirectory(external/sqlite EXCLUDE_FROM_ALL)
 # project.
 add_subdirectory(external/json EXCLUDE_FROM_ALL)
 
+# --- sfizz (git submodule in external/sfizz) ---
+# SFZ sample player (BSD-2-Clause), for higher-quality sampled instruments
+# than the SoundFont (see docs/sound-quality-research.md). Static library
+# only: its stand-alone clients, tools, tests and install rules are off.
+#
+# At configure time sfizz downloads some of its dependencies with CPM
+# (abseil, simde, pugixml, dr_libs, libaiff, WavPack), so the first
+# configure needs internet access. To keep the downloads across build
+# folders, set CPM_SOURCE_CACHE (e.g. -DCPM_SOURCE_CACHE=C:/cpm-cache or
+# the environment variable of the same name).
+#
+# Desktop only for now: sfizz needs threads, which the web build doesn't
+# have (it's built without pthreads).
+#   cmake -S . -B build -DEARTRAINER_USE_SFIZZ=OFF   to build without it
+if (EMSCRIPTEN)
+  set(EARTRAINER_USE_SFIZZ OFF CACHE BOOL "Build with the sfizz SFZ player" FORCE)
+else()
+  option(EARTRAINER_USE_SFIZZ "Build with the sfizz SFZ player" ON)
+endif()
+
+if (EARTRAINER_USE_SFIZZ)
+  foreach(opt
+      SFIZZ_JACK SFIZZ_RENDER SFIZZ_UNRANDOMIZE SFIZZ_BENCHMARKS SFIZZ_TESTS
+      SFIZZ_DEMOS SFIZZ_DEVTOOLS SFIZZ_DEBUG_UI SFIZZ_SHARED SFIZZ_INSTALL
+      SFIZZ_USE_SNDFILE)
+    set(${opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(SFIZZ_STATIC ON CACHE BOOL "" FORCE)
+  # Link-time optimization would make Release links of the exe much slower;
+  # sfizz turns it on by default.
+  set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
+  add_subdirectory(external/sfizz EXCLUDE_FROM_ALL)
+endif()
+
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
 # CONFIGURE_DEPENDS makes the build re-check the globs, so newly added
@@ -290,6 +324,13 @@ target_compile_definitions(EarTrainer PRIVATE
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
   nlohmann_json::nlohmann_json)
+# Code that uses sfizz checks EARTRAINER_HAVE_SFIZZ, so builds without it
+# (the web build, or EARTRAINER_USE_SFIZZ=OFF) still compile.
+target_compile_definitions(EarTrainer PRIVATE
+  EARTRAINER_HAVE_SFIZZ=$<BOOL:${EARTRAINER_USE_SFIZZ}>)
+if (EARTRAINER_USE_SFIZZ)
+  target_link_libraries(EarTrainer PRIVATE sfizz::sfizz)
+endif()
 if (WIN32)
   # shell32: SHGetKnownFolderPath, ole32: CoTaskMemFree (used by src/Paths.cpp).
   target_link_libraries(EarTrainer PRIVATE shell32 ole32)
