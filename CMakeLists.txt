@@ -5,7 +5,7 @@
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
 #   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
-#                nlohmann/json, sfizz)
+#                nlohmann/json, sfizz, miniaudio)
 #   web/       - page template and script for the WebAssembly build
 #   site/      - project website for GitHub Pages (the app goes under app/)
 #
@@ -204,6 +204,36 @@ if (EARTRAINER_USE_SFIZZ)
   add_subdirectory(external/sfizz EXCLUDE_FROM_ALL)
 endif()
 
+# --- miniaudio (git submodule in external/miniaudio) ---
+# Audio output (public domain / MIT-0). Gives the app its own audio callback,
+# which renders the synths (FluidSynth, sfizz) and schedules notes with
+# sample accuracy. Backends: WASAPI/DirectSound/WinMM on Windows,
+# PulseAudio/ALSA/JACK on Linux (loaded at runtime, so no development
+# packages are needed), Web Audio in the browser.
+#
+# Built from its single source file, like ImGui, rather than with its own
+# CMakeLists.txt, which adds Vorbis/Opus decoders, extra nodes and install
+# rules. Only device I/O is compiled in: the definitions below drop the
+# decoders, encoders, node graph, engine and resource manager. They're PUBLIC
+# so code that includes miniaudio.h sees the same configuration.
+set(MINIAUDIO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio)
+add_library(miniaudio STATIC ${MINIAUDIO_DIR}/miniaudio.c)
+target_include_directories(miniaudio PUBLIC ${MINIAUDIO_DIR})
+target_compile_definitions(miniaudio PUBLIC
+  MA_NO_DECODING
+  MA_NO_ENCODING
+  MA_NO_GENERATION
+  MA_NO_RESOURCE_MANAGER
+  MA_NO_NODE_GRAPH
+  MA_NO_ENGINE
+)
+if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+  # Linux: threads for the audio thread, dl for loading the audio backends at
+  # runtime, m for the math library.
+  find_package(Threads REQUIRED)
+  target_link_libraries(miniaudio PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
+
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
 # CONFIGURE_DEPENDS makes the build re-check the globs, so newly added
@@ -323,7 +353,7 @@ target_compile_definitions(EarTrainer PRIVATE
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
-  nlohmann_json::nlohmann_json)
+  nlohmann_json::nlohmann_json miniaudio)
 # Code that uses sfizz checks EARTRAINER_HAVE_SFIZZ, so builds without it
 # (the web build, or EARTRAINER_USE_SFIZZ=OFF) still compile.
 target_compile_definitions(EarTrainer PRIVATE
