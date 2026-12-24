@@ -170,6 +170,11 @@ add_subdirectory(external/sqlite EXCLUDE_FROM_ALL)
 # project.
 add_subdirectory(external/json EXCLUDE_FROM_ALL)
 
+# --- miniz (git submodule in external/miniz) ---
+# Reads .zip files (MIT), for importing sounds. Static library; its examples,
+# tests and install rules are already off when it isn't the top-level project.
+add_subdirectory(external/miniz EXCLUDE_FROM_ALL)
+
 # --- sfizz (git submodule in external/sfizz) ---
 # SFZ sample player (BSD-2-Clause), for higher-quality sampled instruments
 # than the SoundFont (see docs/sound-quality-research.md). Static library
@@ -353,7 +358,7 @@ target_compile_definitions(EarTrainer PRIVATE
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
-  nlohmann_json::nlohmann_json miniaudio)
+  nlohmann_json::nlohmann_json miniaudio miniz)
 # Code that uses sfizz checks EARTRAINER_HAVE_SFIZZ, so builds without it
 # (the web build, or EARTRAINER_USE_SFIZZ=OFF) still compile.
 target_compile_definitions(EarTrainer PRIVATE
