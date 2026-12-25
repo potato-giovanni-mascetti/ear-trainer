@@ -6,7 +6,7 @@
 #include <memory>
 #include <chrono>
 
-#include "AudioManager.h"
+#include "audio/AudioManager.h"
 #include "EarTrainerWindow.h"
 #include "ResultsStore.h"
 

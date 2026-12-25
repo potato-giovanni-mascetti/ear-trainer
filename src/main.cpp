@@ -8,7 +8,7 @@
 #include "imgui_impl_opengl3.h"
 #include <GLFW/glfw3.h> 
 
-#include "AudioManager.h"
+#include "audio/AudioManager.h"
 
 #include <spdlog/spdlog.h>
 
@@ -78,6 +78,7 @@ void webFrame()
 
 int main(int argc, char** argv)
 {
+    spdlog::set_level(spdlog::level::debug);
     spdlog::info("EarTrainer v0.3.0-beta");
 
     g_loop = new MainLoop();
