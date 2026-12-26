@@ -44,8 +44,9 @@ const nlohmann::json& get_section(const nlohmann::json& obj, const char* key) {
 void fromJson(const nlohmann::json& j, UserSettings& s) {
     const nlohmann::json& audio = get_section(j, "audio");
 
-    read_value<std::string>(audio, "instrument_name", s.audio.instrument_name);
-    read_value<int>(audio, "instrument_program", s.audio.instrument_program);
+    
+    read_value<int>(audio, "instrument_index", s.audio.instrument_index);
+   
 }
 
 
@@ -54,26 +55,28 @@ void toJson(nlohmann::json& j, const UserSettings& s) {
         j["audio"] = nlohmann::json::object();
 
     nlohmann::json& audio = j["audio"];
-    audio["instrument_name"] = s.audio.instrument_name;
-    audio["instrument_program"] = s.audio.instrument_program;
+    audio["instrument_index"] = s.audio.instrument_index;
+    
 }
 
 
 
-void SettingsStore::load(const std::filesystem::path& file) {
-    m_file = file;
+void SettingsStore::load() {
+   
+    spdlog::info("Loading settings from {}", m_file.string().c_str());
+
     m_settings = UserSettings{};
     
 
     std::error_code ec;
-    if (!std::filesystem::exists(file, ec)) {
-        spdlog::info("no settings file yet ({}), using defaults", Paths::toUtf8(file));
+    if (!std::filesystem::exists(m_file, ec)) {
+        spdlog::info("no settings file yet ({}), using defaults", Paths::toUtf8(m_file));
         return;
     }
 
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(m_file, std::ios::binary);
     if (!in) {
-        spdlog::warn("could not open {}, using default settings", Paths::toUtf8(file));
+        spdlog::warn("could not open {}, using default settings", Paths::toUtf8(m_file));
         return;
     }
 
@@ -83,17 +86,17 @@ void SettingsStore::load(const std::filesystem::path& file) {
     in.close();
 
     if (parsed.is_discarded() || !parsed.is_object()) {
-        std::filesystem::path bad = file;
+        std::filesystem::path bad = m_file;
         bad += ".bad";
-        std::filesystem::rename(file, bad, ec);
+        std::filesystem::rename(m_file, bad, ec);
         spdlog::warn("{} is not valid settings JSON, using defaults (kept the old file as {})",
-                     Paths::toUtf8(file), ec ? "<rename failed>" : Paths::toUtf8(bad));
+                     Paths::toUtf8(m_file), ec ? "<rename failed>" : Paths::toUtf8(bad));
         return;
     }
 
     
     fromJson(parsed, m_settings);
-    spdlog::info("loaded settings from {}", Paths::toUtf8(file));
+    spdlog::info("loaded settings from {}", Paths::toUtf8(m_file));
 }
 
 bool SettingsStore::save() {

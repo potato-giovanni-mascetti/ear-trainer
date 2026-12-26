@@ -90,7 +90,9 @@ void SoundManagerScreen::displayImportModal() {
 
     if (confirmed) {
         try {
-            m_sound_files->Import(m_import_zip, name);
+            m_audio_manager->ImportSound(m_import_zip, name);
+           
+            
             m_import_message = "Imported \"" + name + "\"";
             ImGui::CloseCurrentPopup();
         }
@@ -181,8 +183,8 @@ void SoundManagerScreen::onWindowUpdate() {
 
 
         UserSettings::Audio& audio = this->m_settings->get().audio;
-        audio.instrument_name = sounds[m_selected_idx].name;
-        audio.instrument_program = m_selected_idx;
+        
+        audio.instrument_index = m_selected_idx;
         this->m_settings->save();
     }
     }

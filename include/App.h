@@ -23,9 +23,9 @@ class App {
 
 public:
 
-	App() {
+	App() : m_settings(Paths::settingsDir() / "settings.json") {
 		
-		m_sound_file_manager.SetDir(Paths::dataDir() / "sounds");
+		
 	}
 
 	void onStartup(const std::filesystem::path& asset_dir);
@@ -40,7 +40,7 @@ private:
 
 	std::unique_ptr<AudioManager> m_audio_manager;
 	
-	SoundFileManager m_sound_file_manager;
+	//SoundFileManager m_sound_file_manager;
 	
 
 	

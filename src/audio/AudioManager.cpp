@@ -18,22 +18,48 @@
 #include "audio/SfzSynth.h"
 #include "Paths.h"
 
+#include "audio/EmbeddedSoundFont.h"
+
+
+void AudioManager::LoadSavedSounds() {
+	std::vector<SoundFile> vec = this->m_sound_file_manager.GetSavedSounds();
+	for (auto sound : vec) {
+		try {
+			LoadInstrumentsFromFile(sound.path);
+		}
+		catch (const std::exception& e) {
+			// Skip it: one bad sound shouldn't stop the app from starting.
+			spdlog::error("could not load sound {}: {}", sound.name, e.what());
+		}
+	}
+
+#if EARTRAINER_EMBED_SOUNDFONT
+	spdlog::info("Loading embedded soundfont");
+	LoadInstrumentsFromMemory(std::as_bytes(getEmbeddedSoundFont()));
+#endif
+
+}
+
+void AudioManager::ImportSound(const std::filesystem::path& zip_path, const std::string& name) {
+	
+	m_sound_file_manager.Import(zip_path, name);
+}
+
 
 AudioManager::AudioManager() {
-	// 1. Initialize the config with the desired device type
+
+	this->m_sound_file_manager.SetDir(Paths::dataDir() / "sounds");
+
 	ma_device_config config = ma_device_config_init(ma_device_type_playback);
 
-	// 2. Customize audio format, channels, and sample rate
-	config.playback.format = ma_format_f32; // 32-bit float (common for synths/DSP)
-	config.playback.channels = 2;             // Stereo (set to 0 for device native)
-	config.sampleRate = m_config.sampleRate; // the synths render at this rate too
+	
+	config.playback.format = ma_format_f32; 
+	config.playback.channels = 2;             
+	config.sampleRate = m_config.sampleRate; 
 
-	// 3. Attach your audio callback and custom state pointer
+	
 	config.dataCallback = AudioManager::dataCallback;
 	config.pUserData = this;
-
-	
-	
 
 	
 	if (ma_device_init(NULL, &config, &m_device) != MA_SUCCESS) {
@@ -104,7 +130,9 @@ void AudioManager::addSource(const std::string& source, std::unique_ptr<Synth> s
 
 
 void AudioManager::setInstrument(int index) {
-	this->m_instruments.at(index); // throws if there's no such instrument
+
+	assert(index >= 0 && index < this->m_instruments.size());
+
 	this->m_current_index = index;
 }
 
@@ -115,7 +143,7 @@ void AudioManager::playNote(int note_midi_val, unsigned duration_ms, int velocit
 
 void AudioManager::playNotes(std::span<const int> notes, unsigned duration_ms, int velocity) {
 	if (m_instruments.empty())
-		return; // no sounds loaded
+		return; 
 	playNotesWith(m_current_index, notes, duration_ms, velocity);
 }
 
@@ -159,8 +187,3 @@ void AudioManager::dataCallback(ma_device* device, void* output, const void*, ma
 	
 }
 
-/*
-* game -> AudioManager::playNote() -> NoteScheduler::schedule()
-
-audio device -> AudioManager's callback -> NoteScheduler::render() -> Synth
-*/

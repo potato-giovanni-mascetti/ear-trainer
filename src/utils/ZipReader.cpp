@@ -1,8 +1,31 @@
 #include "utils/ZipReader.h"
 
+#include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 #include "Paths.h"
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// Where a zip entry goes, relative to the folder being extracted to. Throws if
+// that would be outside the folder (e.g. "../../file" in a malicious zip).
+fs::path safeRelativePath(std::string entry_name) {
+	// Some Windows programs wrongly write '\\' as the separator.
+	std::replace(entry_name.begin(), entry_name.end(), '\\', '/');
+
+	const fs::path path = Paths::fromUtf8(entry_name);
+	const bool safe = !path.empty() && !path.has_root_path()
+		&& entry_name.find(':') == std::string::npos // drives and alternate streams on Windows
+		&& std::none_of(path.begin(), path.end(), [](const fs::path& part) { return part == ".."; });
+	if (!safe)
+		throw std::runtime_error("The zip file contains an unsafe path: " + entry_name);
+	return path;
+}
+
+}
 
 ZipReader::ZipReader(const std::filesystem::path& path) : m_file(path, std::ios::binary) {
 	if (!m_file)
@@ -16,6 +39,48 @@ ZipReader::ZipReader(const std::filesystem::path& path) : m_file(path, std::ios:
 
 ZipReader::~ZipReader() {
 	mz_zip_reader_end(&m_zip);
+}
+
+void ZipReader::extractAll(const fs::path& destination) {
+	// Checks every path before anything is written.
+	const std::vector<Entry> entries = listEntries();
+
+	for (const Entry& entry : entries) {
+		const fs::path target = destination / entry.path;
+		if (entry.is_directory) {
+			fs::create_directories(target);
+		}
+		else {
+			fs::create_directories(target.parent_path()); // zips needn't list folders
+			extract(entry.index, target);
+		}
+	}
+}
+
+std::vector<ZipReader::Entry> ZipReader::listEntries() {
+	std::vector<Entry> entries;
+	for (mz_uint i = 0; i < count(); i++) {
+		const fs::path path = safeRelativePath(name(i)).lexically_normal();
+		if (*path.begin() == "__MACOSX")
+			continue; // metadata that macOS adds next to the real contents
+		entries.push_back({ i, path, isDirectory(i) });
+	}
+
+	const bool one_top_folder = !entries.empty()
+		&& std::all_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+			const bool is_top_level_file = !entry.is_directory && !entry.path.has_parent_path();
+			return !is_top_level_file && *entry.path.begin() == *entries.front().path.begin();
+		});
+	if (one_top_folder) {
+		for (Entry& entry : entries) {
+			fs::path shorter;
+			for (auto part = std::next(entry.path.begin()); part != entry.path.end(); ++part)
+				if (!part->empty()) // a trailing '/' gives an empty last part
+					shorter /= *part;
+			entry.path = shorter; // empty for the top-level folder itself
+		}
+	}
+	return entries;
 }
 
 mz_uint ZipReader::count() {

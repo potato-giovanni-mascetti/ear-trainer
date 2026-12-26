@@ -14,7 +14,7 @@ class SoundManagerScreen : public EarTrainerWindow {
 
     AudioManager* m_audio_manager;
     SettingsStore* m_settings;
-    SoundFileManager* m_sound_files;
+    //SoundFileManager* m_sound_files;
 
     int m_selected_idx = 0;
 
@@ -30,8 +30,8 @@ class SoundManagerScreen : public EarTrainerWindow {
 
 public:
 
-    SoundManagerScreen(AudioManager* audio_manager, SettingsStore* settings, SoundFileManager* sound_files)
-        : m_audio_manager(audio_manager), m_settings(settings), m_sound_files(sound_files),
+    SoundManagerScreen(AudioManager* audio_manager, SettingsStore* settings)
+        : m_audio_manager(audio_manager), m_settings(settings),
           m_selected_idx(0) {}
 
     //TODO: fix the 0

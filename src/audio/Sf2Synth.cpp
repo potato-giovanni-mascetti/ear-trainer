@@ -1,5 +1,12 @@
 #include "audio/Sf2Synth.h"
 
+#include <stdexcept>
+#include <string>
+
+
+#include <spdlog/spdlog.h>
+#include <fluidsynth.h>
+
 
 
 #if EARTRAINER_EMBED_SOUNDFONT
@@ -7,12 +14,6 @@
 
 #include <cstdio>
 #include <cstring>
-#include <fluidsynth.h>
-
-// FluidSynth loads SoundFonts through file callbacks (open/read/seek/tell/close).
-// These serve the SoundFont embedded in the exe instead of a file on disk:
-// opening the name below returns a cursor into the embedded bytes.
-
 
 
 
@@ -70,21 +71,6 @@ int Sf2Synth::EMBEDDED::memClose(void* handle)
 
 
 
-
-
-
-
-///////////////////////////////////
-/////////////////////////////////
-
-
-
-#include "audio/Sf2Synth.h"
-#include <stdexcept>
-#include <string>
-#include <spdlog/spdlog.h>
-
-
 Sf2Synth::Sf2Synth(const std::span<const std::byte> data, const SynthConfig& config) {
     this->m_settings = std::unique_ptr<fluid_settings_t, Sf2Synth::SettingsDeleter>(new_fluid_settings());
 
@@ -103,10 +89,6 @@ Sf2Synth::Sf2Synth(const std::span<const std::byte> data, const SynthConfig& con
 
         throw std::runtime_error("Could not create Synth");
     }
-
-
-    //std::u8string p = path.u8string();
-    //std::string s(p.begin(), p.end());
 
     
 
@@ -136,7 +118,7 @@ Sf2Synth::Sf2Synth(const std::span<const std::byte> data, const SynthConfig& con
 
     fluid_sfont_iteration_start(sfont);
 
-    //std::vector<Sound> names;
+    
 
     fluid_preset_t* preset = nullptr;
     while ((preset = fluid_sfont_iteration_next(sfont)) != nullptr) {
@@ -149,20 +131,13 @@ Sf2Synth::Sf2Synth(const std::span<const std::byte> data, const SynthConfig& con
         s.synth_index = fluid_preset_get_num(preset);
 
         this->m_sounds.push_back(s);
-
-        //Sound s;
-        //s.name = fluid_preset_get_name(preset);
-        //s.program_num = fluid_preset_get_num(preset);
-        //names.push_back(s);
+        
     }
 
-
-    //Acoustic Grand Piano
     fluid_synth_program_change(this->m_synth.get(), 0, 0);
 }
 
-/////////////////////////////////////////
-/////////////////////////////////////
+
 
 Sf2Synth::Sf2Synth(const std::filesystem::path& path, const SynthConfig& config) {
 
@@ -202,7 +177,7 @@ Sf2Synth::Sf2Synth(const std::filesystem::path& path, const SynthConfig& config)
 
     fluid_sfont_iteration_start(sfont);
 
-    //std::vector<Sound> names;
+    
 
     fluid_preset_t* preset = nullptr;
     while ((preset = fluid_sfont_iteration_next(sfont)) != nullptr) {
@@ -216,17 +191,12 @@ Sf2Synth::Sf2Synth(const std::filesystem::path& path, const SynthConfig& config)
 
         this->m_sounds.push_back(s);
 
-        //Sound s;
-        //s.name = fluid_preset_get_name(preset);
-        //s.program_num = fluid_preset_get_num(preset);
-        //names.push_back(s);
+      
     }
 
 
-    //Acoustic Grand Piano
+   
     fluid_synth_program_change(this->m_synth.get(), 0, 0);
-
-
 }
 
 
@@ -240,7 +210,6 @@ void Sf2Synth::setSound(int index) {
 
 
 void Sf2Synth::render(std::span<float> left, std::span<float> right) {
-    
     
     fluid_synth_write_float(
         this->m_synth.get(),

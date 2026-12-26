@@ -22,46 +22,37 @@ void App::onStartup(const std::filesystem::path& asset_dir) {
 
     try {
         this->m_audio_manager = std::make_unique<AudioManager>();
+        this->m_audio_manager->LoadSavedSounds();
+
+        size_t num_instruments = this->m_audio_manager->getInstruments().size();
+        spdlog::info("Loaded a total of {} insruments", num_instruments);
     }
     catch (const std::exception& e) {
         spdlog::error("no audio: {}", e.what());
         m_open_bad_audio_modal = true;
     }
 
-    if (this->m_audio_manager) {
-
-#if EARTRAINER_EMBED_SOUNDFONT
-        spdlog::info("Loading embedded soundfont");
-        this->m_audio_manager->LoadInstrumentsFromMemory(std::as_bytes(getEmbeddedSoundFont()));
-#endif
-
-        std::vector<SoundFile> vec = this->m_sound_file_manager.GetSavedSounds();
-        for (auto sound : vec) {
-            try {
-                this->m_audio_manager->LoadInstrumentsFromFile(sound.path);
-            }
-            catch (const std::exception& e) {
-                // Skip it: one bad sound shouldn't stop the app from starting.
-                spdlog::error("could not load sound {}: {}", sound.name, e.what());
-            }
-        }
-
-        size_t s = this->m_audio_manager->getInstruments().size();
-        spdlog::info("Loaded a total of {} insruments", s);
-    }
 	
-	
-
-    m_settings.load(Paths::settingsDir() / "settings.json");
+    m_settings.load();
     applySavedSettings();
 
     openResultsStore();
 }
 
 void App::applySavedSettings() {
+
+    spdlog::info("Applying user settings");
+
     const UserSettings::Audio& audio = m_settings.get().audio;
 
-    //if (m_audio_manager && !audio.instrument_name.empty()) {
+    if (m_audio_manager) {
+        auto& instruments = m_audio_manager->getInstruments();
+        
+        spdlog::info("Setting instrument {}: {} from {}", audio.instrument_index, instruments[audio.instrument_index].name, instruments[audio.instrument_index].source);
+        
+        m_audio_manager->setInstrument(audio.instrument_index);
+            
+
     //    const int idx = m_audio_manager->findSoundIndex(audio.instrument_name, audio.instrument_program);
     //    if (idx >= 0) {
     //        m_audio_manager->setSound(idx);
@@ -73,7 +64,7 @@ void App::applySavedSettings() {
     //        spdlog::warn("saved instrument \"{}\" (program {}) not found, using the default",
     //                     audio.instrument_name, audio.instrument_program);
     //    }
-    //}
+    }
 }
 
 void App::openResultsStore() {
@@ -107,7 +98,7 @@ void App::displayMenuBar() {
         }
         if (ImGui::BeginMenu("Options")) {
             if (ImGui::MenuItem("Sound", nullptr, m_display_audio)) {
-                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager.get(), &m_settings, &m_sound_file_manager);
+                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager.get(), &m_settings);
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Delete All Saved Data...", nullptr, false, results() != nullptr)) {

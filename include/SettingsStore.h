@@ -8,23 +8,25 @@
 struct UserSettings {
     struct Audio {
         std::string instrument_name;
-        int instrument_program = -1;
+        int instrument_index;
+        std::string source;
     } audio;
 };
 
 
 class SettingsStore {
 public:
+
+    SettingsStore(const std::filesystem::path& file) : m_file(file) {}
     
-    void load(const std::filesystem::path& file);
+    void load();
 
    
     bool save();
 
-    UserSettings& get() { return m_settings; }
-    const UserSettings& get() const { return m_settings; }
+    UserSettings& get()  { return m_settings; }
 
 private:
-    std::filesystem::path m_file;
+    const std::filesystem::path m_file;
     UserSettings m_settings;
 };

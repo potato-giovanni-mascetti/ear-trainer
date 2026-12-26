@@ -15,11 +15,12 @@
 #include "audio/NoteScheduler.h"
 #include "audio/SynthConfig.h"
 #include "audio/synth.h"
+#include "audio/SoundFileManager.h"
 
 
     
     
-    struct Instrument {
+struct Instrument {
     std::string name;
     std::string source;
     int index;
@@ -42,8 +43,11 @@ public:
     AudioManager(const AudioManager&) = delete;
     AudioManager& operator=(const AudioManager&) = delete;
 
-    void LoadInstrumentsFromFile(const std::filesystem::path& path);
-    void LoadInstrumentsFromMemory(const std::span<const std::byte> data);
+
+    void LoadSavedSounds();
+    void ImportSound(const std::filesystem::path& zip_path, const std::string& name);
+   
+    
 
     // These return immediately; the notes play in the background, with the
     // current instrument.
@@ -61,6 +65,9 @@ public:
     
 
 private:
+
+    void LoadInstrumentsFromFile(const std::filesystem::path& path);
+    void LoadInstrumentsFromMemory(const std::span<const std::byte> data);
 
     std::vector<Instrument> m_instruments;
     int m_current_index = 0;
@@ -90,6 +97,8 @@ private:
     static void dataCallback(ma_device* device, void* output, const void*, ma_uint32 frames);
 
     void renderAudio(float* output, ma_uint32 frames);
+
+    SoundFileManager m_sound_file_manager;
 
 
 };

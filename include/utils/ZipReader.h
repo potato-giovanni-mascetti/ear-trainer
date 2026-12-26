@@ -4,10 +4,11 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include <miniz.h>
 
-// Reads a .zip file. Entries are numbered from 0 to count() - 1.
+// Extracts a .zip file.
 //
 // Goes through a std::ifstream, not miniz's own file functions, because those
 // can't open every path on Windows (they take a char* name).
@@ -21,6 +22,26 @@ public:
 	ZipReader(const ZipReader&) = delete;
 	ZipReader& operator=(const ZipReader&) = delete;
 
+	// Extracts everything into the folder destination, which must exist. If the
+	// whole zip is inside one top-level folder, as in most downloads, that
+	// folder is left out and its contents go directly into destination.
+	//
+	// Throws std::exception on failure, including if any entry would end up
+	// outside destination (that is checked before anything is written). Files
+	// already extracted are left behind.
+	void extractAll(const std::filesystem::path& destination);
+
+private:
+	struct Entry {
+		mz_uint index;
+		std::filesystem::path path; // relative to the folder being extracted to
+		bool is_directory;
+	};
+
+	// Everything to extract, with safe paths. Throws if any path isn't.
+	std::vector<Entry> listEntries();
+
+	// Entries are numbered from 0 to count() - 1.
 	mz_uint count();
 	bool isDirectory(mz_uint index);
 
@@ -32,7 +53,6 @@ public:
 	// exist. Throws std::runtime_error on failure.
 	void extract(mz_uint index, const std::filesystem::path& destination);
 
-private:
 	std::string error();
 
 	// Callbacks for miniz.

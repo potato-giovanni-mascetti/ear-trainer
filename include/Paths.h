@@ -49,4 +49,8 @@ namespace Paths {
 	// characters it can't represent, e.g. some accented user names).
 	std::string toUtf8(const std::filesystem::path& p);
 
+	// The reverse of toUtf8(): the path for some UTF-8 text. Constructing a path
+	// from a std::string directly would use the ANSI code page on Windows.
+	std::filesystem::path fromUtf8(const std::string& s);
+
 }
