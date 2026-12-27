@@ -5,6 +5,9 @@
 #include "imgui_impl_opengl3.h"
 #include <GLFW/glfw3.h> 
 
+
+#include "audio/EmbeddedSoundFont.h"
+
 #include "settings/AudioSettings.h"
 #include "Paths.h"
 #include "stats/StatsScreen.h"
@@ -15,34 +18,47 @@
 #include <spdlog/spdlog.h>
 
 void App::onStartup(const std::filesystem::path& asset_dir) {
-	
-	this->m_audio_manager = AudioManager::CreateAudioManager(asset_dir);
-	if (this->m_audio_manager == nullptr) {
-		
-        m_open_bad_audio_modal = true;
-	}
 
-    m_settings.load(Paths::settingsDir() / "settings.json");
+
+    try {
+        this->m_audio_manager = std::make_unique<AudioManager>();
+        this->m_audio_manager->LoadSavedSounds();
+
+        size_t num_instruments = this->m_audio_manager->getInstruments().size();
+        spdlog::info("Loaded a total of {} insruments", num_instruments);
+    }
+    catch (const std::exception& e) {
+        spdlog::error("no audio: {}", e.what());
+        m_open_bad_audio_modal = true;
+    }
+
+	
+    m_settings.load();
     applySavedSettings();
 
     openResultsStore();
 }
 
 void App::applySavedSettings() {
+
+    spdlog::info("Applying user settings");
+
     const UserSettings::Audio& audio = m_settings.get().audio;
 
-    if (m_audio_manager && !audio.instrument_name.empty()) {
-        const int idx = m_audio_manager->findSoundIndex(audio.instrument_name, audio.instrument_program);
-        if (idx >= 0) {
-            m_audio_manager->setSound(idx);
-            spdlog::info("restored instrument \"{}\"", m_audio_manager->getSounds()[idx].name);
+    if (m_audio_manager) {
+        auto& instruments = m_audio_manager->getInstruments();
+        
+        if (audio.instrument_index < 0 || audio.instrument_index >= static_cast<int>(instruments.size())) {
+            spdlog::warn("saved instrument {} not found, using the default", audio.instrument_index);
+            return;
         }
-        else {
-            // E.g. a different SoundFont. Keep the saved choice in the file
-            // in case that SoundFont comes back; just use the default now.
-            spdlog::warn("saved instrument \"{}\" (program {}) not found, using the default",
-                         audio.instrument_name, audio.instrument_program);
-        }
+
+        spdlog::info("Setting instrument {}: {} from {}", audio.instrument_index, instruments[audio.instrument_index].name, instruments[audio.instrument_index].source);
+        
+        m_audio_manager->setInstrument(audio.instrument_index);
+            
+
+    
     }
 }
 
@@ -68,16 +84,16 @@ void App::displayMenuBar() {
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Game")) {
             if (ImGui::MenuItem("Interval Game", nullptr))
-                this->m_main_window_manager.switchTo<IntervalGame>(this->m_audio_manager, results());
+                this->m_main_window_manager.switchTo<IntervalGame>(this->m_audio_manager.get(), results());
             if (ImGui::MenuItem("Note Game", nullptr))
-                this->m_main_window_manager.switchTo<NoteGame>(this->m_audio_manager, results());
+                this->m_main_window_manager.switchTo<NoteGame>(this->m_audio_manager.get(), results());
             if (ImGui::MenuItem("Chord Game", nullptr))
-                this->m_main_window_manager.switchTo<ChordGame>(this->m_audio_manager, results());
+                this->m_main_window_manager.switchTo<ChordGame>(this->m_audio_manager.get(), results());
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Options")) {
             if (ImGui::MenuItem("Sound", nullptr, m_display_audio)) {
-                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager, &m_settings);
+                this->m_main_window_manager.switchTo<SoundManagerScreen>(this->m_audio_manager.get(), &m_settings);
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Delete All Saved Data...", nullptr, false, results() != nullptr)) {

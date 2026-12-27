@@ -3,7 +3,7 @@
 
 #if EARTRAINER_EMBED_SOUNDFONT
 
-#include "EmbeddedSoundFont.h"
+#include "audio/EmbeddedSoundFont.h"
 
 #if defined(_WIN32)
 

@@ -34,9 +34,7 @@ void QuizGame::playNotes(std::vector<int> notes) {
         return;
     }
 
-    for (int note : notes) {
-        m_audio->playNote(note);
-    }
+    m_audio->playNotes(notes, 1000, 100);
 
 }
 

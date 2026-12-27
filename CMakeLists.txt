@@ -5,7 +5,7 @@
 #   include/   - application headers (.h)
 #   assets/    - runtime data (soundfonts etc.), copied next to the exe
 #   external/  - git submodules (glfw, imgui, fluidsynth, spdlog, SQLiteCpp,
-#                nlohmann/json)
+#                nlohmann/json, sfizz, miniaudio)
 #   web/       - page template and script for the WebAssembly build
 #   site/      - project website for GitHub Pages (the app goes under app/)
 #
@@ -98,7 +98,7 @@ set(osal "cpp11" CACHE STRING "" FORCE)
 #   Windows: the OS's built-in audio (DirectSound/WASAPI/WaveOut), always there.
 #   Linux:   ALSA and PulseAudio (which also covers PipeWire systems and WSLg),
 #            each used if its development package is installed.
-#   Web:     none; src/AudioManager.cpp plays the synth through Web Audio.
+#   Web:     none; src/audio/AudioManager.cpp plays the synth through Web Audio.
 foreach(opt
     enable-jack enable-pipewire enable-sdl3 enable-portaudio
     enable-libsndfile enable-readline enable-dbus enable-ladspa enable-midishare
@@ -170,6 +170,75 @@ add_subdirectory(external/sqlite EXCLUDE_FROM_ALL)
 # project.
 add_subdirectory(external/json EXCLUDE_FROM_ALL)
 
+# --- miniz (git submodule in external/miniz) ---
+# Reads .zip files (MIT), for importing sounds. Static library; its examples,
+# tests and install rules are already off when it isn't the top-level project.
+add_subdirectory(external/miniz EXCLUDE_FROM_ALL)
+
+# --- sfizz (git submodule in external/sfizz) ---
+# SFZ sample player (BSD-2-Clause), for higher-quality sampled instruments
+# than the SoundFont (see docs/sound-quality-research.md). Static library
+# only: its stand-alone clients, tools, tests and install rules are off.
+#
+# At configure time sfizz downloads some of its dependencies with CPM
+# (abseil, simde, pugixml, dr_libs, libaiff, WavPack), so the first
+# configure needs internet access. To keep the downloads across build
+# folders, set CPM_SOURCE_CACHE (e.g. -DCPM_SOURCE_CACHE=C:/cpm-cache or
+# the environment variable of the same name).
+#
+# Desktop only for now: sfizz needs threads, which the web build doesn't
+# have (it's built without pthreads).
+#   cmake -S . -B build -DEARTRAINER_USE_SFIZZ=OFF   to build without it
+if (EMSCRIPTEN)
+  set(EARTRAINER_USE_SFIZZ OFF CACHE BOOL "Build with the sfizz SFZ player" FORCE)
+else()
+  option(EARTRAINER_USE_SFIZZ "Build with the sfizz SFZ player" ON)
+endif()
+
+if (EARTRAINER_USE_SFIZZ)
+  foreach(opt
+      SFIZZ_JACK SFIZZ_RENDER SFIZZ_UNRANDOMIZE SFIZZ_BENCHMARKS SFIZZ_TESTS
+      SFIZZ_DEMOS SFIZZ_DEVTOOLS SFIZZ_DEBUG_UI SFIZZ_SHARED SFIZZ_INSTALL
+      SFIZZ_USE_SNDFILE)
+    set(${opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(SFIZZ_STATIC ON CACHE BOOL "" FORCE)
+  # Link-time optimization would make Release links of the exe much slower;
+  # sfizz turns it on by default.
+  set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
+  add_subdirectory(external/sfizz EXCLUDE_FROM_ALL)
+endif()
+
+# --- miniaudio (git submodule in external/miniaudio) ---
+# Audio output (public domain / MIT-0). Gives the app its own audio callback,
+# which renders the synths (FluidSynth, sfizz) and schedules notes with
+# sample accuracy. Backends: WASAPI/DirectSound/WinMM on Windows,
+# PulseAudio/ALSA/JACK on Linux (loaded at runtime, so no development
+# packages are needed), Web Audio in the browser.
+#
+# Built from its single source file, like ImGui, rather than with its own
+# CMakeLists.txt, which adds Vorbis/Opus decoders, extra nodes and install
+# rules. Only device I/O is compiled in: the definitions below drop the
+# decoders, encoders, node graph, engine and resource manager. They're PUBLIC
+# so code that includes miniaudio.h sees the same configuration.
+set(MINIAUDIO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio)
+add_library(miniaudio STATIC ${MINIAUDIO_DIR}/miniaudio.c)
+target_include_directories(miniaudio PUBLIC ${MINIAUDIO_DIR})
+target_compile_definitions(miniaudio PUBLIC
+  MA_NO_DECODING
+  MA_NO_ENCODING
+  MA_NO_GENERATION
+  MA_NO_RESOURCE_MANAGER
+  MA_NO_NODE_GRAPH
+  MA_NO_ENGINE
+)
+if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+  # Linux: threads for the audio thread, dl for loading the audio backends at
+  # runtime, m for the math library.
+  find_package(Threads REQUIRED)
+  target_link_libraries(miniaudio PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
+
 # --- EarTrainer executable ---
 # Pick up every source/header in src/ and include/ automatically.
 # CONFIGURE_DEPENDS makes the build re-check the globs, so newly added
@@ -182,7 +251,7 @@ file(GLOB_RECURSE EARTRAINER_SOURCES CONFIGURE_DEPENDS
 )
 
 # --- SoundFont: embedded in the exe, or loaded from disk at runtime ---
-# ON:  the SoundFont is built into the exe (see src/EmbeddedSoundFont.cpp):
+# ON:  the SoundFont is built into the exe (see src/audio/EmbeddedSoundFont.cpp):
 #        Windows:   through a generated resource file (.rc), compiled by rc.exe.
 #        GCC/Clang: through the assembler's .incbin directive.
 # OFF: the SoundFont is copied next to the exe and read from there at runtime.
@@ -265,7 +334,7 @@ if (EARTRAINER_EMBED_SOUNDFONT)
   elseif (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # .incbin reads the file at assembly time; the compiler doesn't know about
     # it, so tell CMake to recompile when the SoundFont changes.
-    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/EmbeddedSoundFont.cpp
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/audio/EmbeddedSoundFont.cpp
       PROPERTIES OBJECT_DEPENDS ${EARTRAINER_SOUNDFONT})
   else()
     message(FATAL_ERROR
@@ -281,7 +350,7 @@ if (EARTRAINER_TRIM_SOUNDFONT)
 endif()
 target_compile_definitions(EarTrainer PRIVATE
   EARTRAINER_EMBED_SOUNDFONT=$<BOOL:${EARTRAINER_EMBED_SOUNDFONT}>
-  # Used by .incbin (GCC/Clang) in src/EmbeddedSoundFont.cpp.
+  # Used by .incbin (GCC/Clang) in src/audio/EmbeddedSoundFont.cpp.
   EARTRAINER_SOUNDFONT_PATH="${EARTRAINER_SOUNDFONT}"
   # Developer tools (Tools menu, Database Viewer): Debug builds only.
   EARTRAINER_DEV_TOOLS=$<CONFIG:Debug>
@@ -289,7 +358,14 @@ target_compile_definitions(EarTrainer PRIVATE
 
 target_include_directories(EarTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(EarTrainer PRIVATE imgui libfluidsynth spdlog::spdlog SQLiteCpp
-  nlohmann_json::nlohmann_json)
+  nlohmann_json::nlohmann_json miniaudio miniz)
+# Code that uses sfizz checks EARTRAINER_HAVE_SFIZZ, so builds without it
+# (the web build, or EARTRAINER_USE_SFIZZ=OFF) still compile.
+target_compile_definitions(EarTrainer PRIVATE
+  EARTRAINER_HAVE_SFIZZ=$<BOOL:${EARTRAINER_USE_SFIZZ}>)
+if (EARTRAINER_USE_SFIZZ)
+  target_link_libraries(EarTrainer PRIVATE sfizz::sfizz)
+endif()
 if (WIN32)
   # shell32: SHGetKnownFolderPath, ole32: CoTaskMemFree (used by src/Paths.cpp).
   target_link_libraries(EarTrainer PRIVATE shell32 ole32)
