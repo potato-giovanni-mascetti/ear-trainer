@@ -67,7 +67,9 @@ public:
 private:
 
     void LoadInstrumentsFromFile(const std::filesystem::path& path);
+#if EARTRAINER_EMBED_SOUNDFONT
     void LoadInstrumentsFromMemory(const std::span<const std::byte> data);
+#endif
 
     std::vector<Instrument> m_instruments;
     int m_current_index = 0;

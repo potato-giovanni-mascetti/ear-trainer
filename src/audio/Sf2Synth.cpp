@@ -7,6 +7,20 @@
 #include <spdlog/spdlog.h>
 #include <fluidsynth.h>
 
+#ifdef __EMSCRIPTEN__
+#include <pthread.h>
+#include <cerrno>
+
+// FluidSynth raises its audio-driver threads' priority with this, which
+// Emscripten's C library (without thread support) doesn't have. The app never
+// starts a FluidSynth driver (miniaudio plays the sound), so it's never really
+// called; this only satisfies the linker. Weak, so a real one wins if
+// Emscripten adds it.
+extern "C" __attribute__((weak)) int pthread_setschedparam(pthread_t, int, const struct sched_param*)
+{
+    return ENOSYS;
+}
+#endif
 
 
 #if EARTRAINER_EMBED_SOUNDFONT
@@ -64,11 +78,6 @@ int Sf2Synth::EMBEDDED::memClose(void* handle)
     delete static_cast<MemoryFile*>(handle);
     return FLUID_OK;
 }
-
-
-#endif // EARTRAINER_EMBED_SOUNDFONT
-
-
 
 
 Sf2Synth::Sf2Synth(const std::span<const std::byte> data, const SynthConfig& config) {
@@ -136,6 +145,8 @@ Sf2Synth::Sf2Synth(const std::span<const std::byte> data, const SynthConfig& con
 
     fluid_synth_program_change(this->m_synth.get(), 0, 0);
 }
+
+#endif // EARTRAINER_EMBED_SOUNDFONT
 
 
 

@@ -3,6 +3,7 @@
 #include "miniaudio.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <iostream>
 #include <string>
@@ -76,6 +77,7 @@ AudioManager::~AudioManager() {
 	ma_device_uninit(&m_device);
 }
 
+#if EARTRAINER_EMBED_SOUNDFONT
 //TODO: assumes that its a .sf2 data for now.
 void AudioManager::LoadInstrumentsFromMemory(const std::span<const std::byte> data) {
 
@@ -85,6 +87,7 @@ void AudioManager::LoadInstrumentsFromMemory(const std::span<const std::byte> da
 
 	addSource(source, std::move(synth));
 }
+#endif
 
 
 void AudioManager::LoadInstrumentsFromFile(const std::filesystem::path& path) {

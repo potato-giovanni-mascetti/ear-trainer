@@ -48,22 +48,17 @@ void App::applySavedSettings() {
     if (m_audio_manager) {
         auto& instruments = m_audio_manager->getInstruments();
         
+        if (audio.instrument_index < 0 || audio.instrument_index >= static_cast<int>(instruments.size())) {
+            spdlog::warn("saved instrument {} not found, using the default", audio.instrument_index);
+            return;
+        }
+
         spdlog::info("Setting instrument {}: {} from {}", audio.instrument_index, instruments[audio.instrument_index].name, instruments[audio.instrument_index].source);
         
         m_audio_manager->setInstrument(audio.instrument_index);
             
 
-    //    const int idx = m_audio_manager->findSoundIndex(audio.instrument_name, audio.instrument_program);
-    //    if (idx >= 0) {
-    //        m_audio_manager->setSound(idx);
-    //        spdlog::info("restored instrument \"{}\"", m_audio_manager->getSounds()[idx].name);
-    //    }
-    //    else {
-    //        // E.g. a different SoundFont. Keep the saved choice in the file
-    //        // in case that SoundFont comes back; just use the default now.
-    //        spdlog::warn("saved instrument \"{}\" (program {}) not found, using the default",
-    //                     audio.instrument_name, audio.instrument_program);
-    //    }
+    
     }
 }
 

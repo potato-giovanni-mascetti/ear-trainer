@@ -17,7 +17,10 @@ public:
 
     }
 
+#if EARTRAINER_EMBED_SOUNDFONT
+    // Plays the SoundFont embedded in the executable.
     Sf2Synth(const std::span<const std::byte> data, const SynthConfig& config);
+#endif
 
     Sf2Synth(const std::filesystem::path& path, const SynthConfig& config);
 
