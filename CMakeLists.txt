@@ -98,7 +98,7 @@ set(osal "cpp11" CACHE STRING "" FORCE)
 #   Windows: the OS's built-in audio (DirectSound/WASAPI/WaveOut), always there.
 #   Linux:   ALSA and PulseAudio (which also covers PipeWire systems and WSLg),
 #            each used if its development package is installed.
-#   Web:     none; src/AudioManager.cpp plays the synth through Web Audio.
+#   Web:     none; src/audio/AudioManager.cpp plays the synth through Web Audio.
 foreach(opt
     enable-jack enable-pipewire enable-sdl3 enable-portaudio
     enable-libsndfile enable-readline enable-dbus enable-ladspa enable-midishare
@@ -251,7 +251,7 @@ file(GLOB_RECURSE EARTRAINER_SOURCES CONFIGURE_DEPENDS
 )
 
 # --- SoundFont: embedded in the exe, or loaded from disk at runtime ---
-# ON:  the SoundFont is built into the exe (see src/EmbeddedSoundFont.cpp):
+# ON:  the SoundFont is built into the exe (see src/audio/EmbeddedSoundFont.cpp):
 #        Windows:   through a generated resource file (.rc), compiled by rc.exe.
 #        GCC/Clang: through the assembler's .incbin directive.
 # OFF: the SoundFont is copied next to the exe and read from there at runtime.
@@ -334,7 +334,7 @@ if (EARTRAINER_EMBED_SOUNDFONT)
   elseif (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # .incbin reads the file at assembly time; the compiler doesn't know about
     # it, so tell CMake to recompile when the SoundFont changes.
-    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/EmbeddedSoundFont.cpp
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/audio/EmbeddedSoundFont.cpp
       PROPERTIES OBJECT_DEPENDS ${EARTRAINER_SOUNDFONT})
   else()
     message(FATAL_ERROR
@@ -350,7 +350,7 @@ if (EARTRAINER_TRIM_SOUNDFONT)
 endif()
 target_compile_definitions(EarTrainer PRIVATE
   EARTRAINER_EMBED_SOUNDFONT=$<BOOL:${EARTRAINER_EMBED_SOUNDFONT}>
-  # Used by .incbin (GCC/Clang) in src/EmbeddedSoundFont.cpp.
+  # Used by .incbin (GCC/Clang) in src/audio/EmbeddedSoundFont.cpp.
   EARTRAINER_SOUNDFONT_PATH="${EARTRAINER_SOUNDFONT}"
   # Developer tools (Tools menu, Database Viewer): Debug builds only.
   EARTRAINER_DEV_TOOLS=$<CONFIG:Debug>

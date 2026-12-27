@@ -21,7 +21,7 @@
 
 
 
-const char* WINDOW_TITLE = "Ear Trainer v0.3.0-beta";
+const char* WINDOW_TITLE = "Ear Trainer v0.4.0-beta";
 
 static void glfw_error_callback(int error, const char* description)
 {
@@ -78,8 +78,8 @@ void webFrame()
 
 int main(int argc, char** argv)
 {
-    spdlog::set_level(spdlog::level::debug);
-    spdlog::info("EarTrainer v0.3.0-beta");
+    //spdlog::set_level(spdlog::level::debug);
+    spdlog::info("EarTrainer v0.4.0-beta");
 
     g_loop = new MainLoop();
     App& app = g_loop->app;
